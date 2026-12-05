@@ -266,7 +266,20 @@ def build(it, k, lw, side, yaw):
 
 # ---------- 연못: 잔디를 파낸 몽글몽글한 웅덩이 ----------
 exec(open("/tmp/claude-0/s/321376371343/scratchpad/blend/animals.py").read())
-POND_C = XY(.70, .78)
+# 배치: back(기본) = 뒤 모서리 바위에서 앞으로 / left = 왼쪽 모서리 바위에서 오른쪽 앞으로
+LAYOUT = os.environ.get("LAYOUT", "back")
+FWD, WID, POND_UV = DEPTH, VIEW, (.70, .78)
+if LAYOUT == "left":
+    # 바위 언덕은 왼쪽 뒤 가장자리 가운데, 폭포는 카메라 쪽으로 떨어지고 시냇물은 앞쪽을 따라 오른쪽 연못으로
+    POND_UV = (.76, .64)
+    STREAM = [(.25, .68), (.34, .77), (.46, .81), (.58, .80), (.68, .74), (.74, .68)]
+    OUTFLOW = [(.90, .64), (.98, .64), (1.06, .64)]
+    def _near_water(u, v):
+        d = min(math.hypot(u - a, v - b) for a, b in STREAM)
+        return d < .13 or math.hypot(u - POND_UV[0], v - POND_UV[1]) < .26 or (u < .32 and .34 < v < .8)
+    ITEMS = [it for it in ITEMS if not _near_water(it[0], it[1])]
+    BLOOM = [(u, v) for u, v in BLOOM if not _near_water(u, v)] + [(.40, .66), (.56, .92), (.86, .86), (.30, .92), (.94, .50), (.62, .64)]
+POND_C = XY(*POND_UV)
 BLOBS = [(0, 0, .58, .46), (-.05, -.36, .36, .34), (.1, .38, .32, .28)]   # (앞, 가로, 앞반지름, 가로반지름)
 def pond_meta(z, rz, scale, c, coll_obj=False):
     parts = [(POND_C + DEPTH * f + VIEW * v + Vector((0, 0, z)), (a * scale, b * scale, rz)) for f, v, a, b in BLOBS]
@@ -408,6 +421,11 @@ ROCKS = [(.06, .26, .27, 1.1, 0), (.26, .06, .27, 1.1, 0), (.07, .25, .18, .45, 
          (.07, .07, .3, .78, 0), (.38, .04, .2, .52, 0), (.04, .40, .2, .48, 0), (.48, .02, .15, .32, 0), (.02, .52, .15, .3, 0),
          (.31, .17, .11, .16, 0), (.17, .31, .11, .15, 0)]
 GAP, LEDGE = (.12, .12), .74
+if LAYOUT == "left":
+    ROCKS = [(.02, .65, .27, 1.1, 0), (.22, .45, .27, 1.1, 0), (.03, .64, .18, .45, .9), (.21, .46, .18, .45, .9),
+             (.05, .50, .3, .78, 0), (.03, .30, .2, .52, 0), (.03, .84, .2, .46, 0), (.05, .18, .15, .32, 0), (.02, .96, .14, .28, 0),
+             (.29, .58, .1, .15, 0), (.13, .72, .1, .14, 0)]
+    GAP = (.12, .55)
 ROCK_TOP = 1.3
 
 from mathutils import Quaternion
@@ -498,37 +516,39 @@ def splash(p, r, seed=0):
 def cascade(big, zt, w):
     """두 바위 기둥 사이 틈에서 앞으로 떨어지는 폭포 → 아래 작은 웅덩이"""
     gap = XY(*GAP)
-    lipp = gap + DEPTH * .3 + Vector((0, 0, LEDGE))
-    pool = XY(.25, .25) + Vector((0, 0, zt + .015))
+    lipp = gap + FWD * .3 + Vector((0, 0, LEDGE))
+    pool = gap + FWD * .5 + Vector((0, 0, zt + .015))
     path = []
     n = 22
     for i in range(n + 1):
         t = i / n
         hz = lipp.z + (pool.z - lipp.z) * t * t                 # 포물선으로 떨어진다
         hp = lipp + (pool - lipp) * (.15 * t + .85 * t ** 1.6)
-        path.append(Vector((hp.x, hp.y, hz)) + DEPTH * (.06 * math.sin(t * math.pi)))
+        path.append(Vector((hp.x, hp.y, hz)) + FWD * (.06 * math.sin(t * math.pi)))
     m = fall_mat("#bfeaf4", "#8fd6ec", "#e9f8fc")
-    fall_sheet(path, .045 + .03 * big, .075 + .05 * big, VIEW, m)
+    fall_sheet(path, .045 + .03 * big, .075 + .05 * big, WID, m)
     # 틈 위 물웅덩이(물이 흘러나오는 곳)
     c = mat(mix("#8fd6ec", "#b9b49a", w), rough=.05, coat=1)
-    meta(c, [(gap + DEPTH * (.1 + .07 * k) + Vector((0, 0, LEDGE - .01 - .005 * k)), (.08, .07 + .03 * big, .022)) for k in range(4)], res=.008)
+    meta(c, [(gap + FWD * (.1 + .07 * k) + Vector((0, 0, LEDGE - .01 - .005 * k)), (.08, .07 + .03 * big, .022)) for k in range(4)], res=.008)
     splash(pool + Vector((0, 0, .005)), .07 + .03 * big)
 
 def edge_fall(zt, w):
     """연못 물이 앞 가장자리를 둥글게 넘어 흙벽 앞으로 떨어지고, 아래에서 옅어진다"""
-    x0 = XY(.70, 1.0).x
+    # 물길이 닿는 면: back 배치는 왼쪽 앞면(-y), left 배치는 오른쪽 앞면(+x)
+    if LAYOUT == "left": out, cross, c0 = Vector((1, 0, 0)), Vector((0, 1, 0)), XY(*OUTFLOW[-1]).y
+    else: out, cross, c0 = Vector((0, -1, 0)), Vector((1, 0, 0)), XY(*OUTFLOW[-1]).x
     path = []
     n = 26
     for i in range(n + 1):
         t = i / n
         if t < .22:
             a = t / .22 * math.pi / 2
-            y = -1.48 - .22 * math.sin(a); z = zt + .012 - .09 * (1 - math.cos(a))
+            y = 1.48 + .22 * math.sin(a); z = zt + .012 - .09 * (1 - math.cos(a))
         else:
-            tt = (t - .22) / .78; y = -1.70 - .05 * tt; z = zt - .08 - .62 * tt
-        path.append(Vector((x0, y, z)))
+            tt = (t - .22) / .78; y = 1.70 + .05 * tt; z = zt - .08 - .62 * tt
+        path.append(cross * c0 + out * y + Vector((0, 0, z)))
     m = fall_mat("#bfeaf4", "#8fd6ec", "#e9f8fc", fade=.3, lip=.12)
-    fall_sheet(path, .15, .21, Vector((1, 0, 0)), m, .016)
+    fall_sheet(path, .15, .21, cross if LAYOUT == "left" else cross, m, .016)
 
 
 def rocks(hk, w):
@@ -603,7 +623,9 @@ def scene_state(r, w):
             lily(pad + Vector((0, 0, zp)), rr, dry("#6cc443", w * 1.2), i * 1.4 + .6)
     for i, (dv, df, h, at) in enumerate([(.78, -.12, .95, 4), (.9, .02, .8, 6), (.7, .1, .68, 8)]):
         if st >= at:
-            cattail(POND_C + VIEW * dv + DEPTH * (df - .3), h, w)
+            off = VIEW * dv + DEPTH * (df - .3)
+            if LAYOUT == "left": off = -DEPTH * dv + VIEW * (df - .3)
+            cattail(POND_C + off, h, w)
     # 꽃밭: 8단계에 절반, 9단계에 전부
     if w < .7:
         cols = ["#f7a9be", "#f6d36a", "#c4aef2", "#f59f8b", "#f9c6d6"]
