@@ -147,6 +147,7 @@ dome_me = smooth_mesh(dome_bm, "dome")
 dome = bpy.data.objects.new("dome", dome_me); sc.collection.objects.link(dome)
 dome.matrix_world = T(XY(.3, .3) + Vector((0, 0, -.02))) @ S(.62, .62, .55)
 dome.material_slots[0].link = "OBJECT"
+dome.hide_render = True   # 하얀 돔은 뺀다(2026-12-05)
 
 # ---------- 식물 ----------
 def leaf(base, c, rx, ry, rz, tilt_side, tilt_depth=0.0, yaw=0.0):

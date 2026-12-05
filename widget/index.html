@@ -48,6 +48,9 @@ body.app .card{width:100%;height:100%;overflow:auto}
 .cup:active{transform:scale(.98)}
 .row{display:flex;justify-content:space-between;align-items:center;padding:0 20px 8px;font-size:12px;color:var(--mute)}
 .link{background:none;border:0;font:inherit;color:var(--mute);text-decoration:underline;text-underline-offset:3px;cursor:pointer;padding:6px 0;min-height:32px}
+.acts{display:flex;gap:14px;white-space:nowrap}
+.row>span:first-child{white-space:nowrap}
+.link.sure{color:#c0552f;font-weight:600}
 .link:disabled{opacity:.35;cursor:default;text-decoration:none}
 .week{margin:4px 20px 0;padding:14px 0 16px;border-top:1px solid var(--line)}
 .bars{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;align-items:end;height:52px}
@@ -112,8 +115,8 @@ body.island .isle{display:block}
     <button class="ic" id="mini" title="섬만 띄우기" aria-label="섬만 띄우기">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"/></svg>
     </button>
-    <button class="ic" id="gear" aria-expanded="false" aria-controls="set" title="설정" aria-label="설정">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg>
+    <button class="ic" id="gear" aria-expanded="false" aria-controls="set" title="편집" aria-label="편집">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>
     </button>
   </div>
   <div class="hero" role="img" aria-label="숲"><img id="fa" alt=""><img id="fb" alt=""><div class="isle"><button class="sip" id="sip"></button><div class="grip"><span class="knob"></span><button id="full" title="카드로 보기" aria-label="카드로 보기"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg></button></div><p class="pill" id="pill" aria-live="polite"></p></div><div class="drops" aria-hidden="true"><i style="left:12.0%;animation-delay:0.00s"></i><i style="left:16.6%;animation-delay:0.37s"></i><i style="left:21.2%;animation-delay:0.14s"></i><i style="left:25.8%;animation-delay:0.51s"></i><i style="left:30.4%;animation-delay:0.28s"></i><i style="left:35.0%;animation-delay:0.05s"></i><i style="left:39.6%;animation-delay:0.42s"></i><i style="left:44.2%;animation-delay:0.19s"></i><i style="left:48.8%;animation-delay:0.56s"></i><i style="left:53.4%;animation-delay:0.33s"></i><i style="left:58.0%;animation-delay:0.10s"></i><i style="left:62.6%;animation-delay:0.47s"></i><i style="left:67.2%;animation-delay:0.24s"></i><i style="left:71.8%;animation-delay:0.01s"></i><i style="left:76.4%;animation-delay:0.38s"></i><i style="left:81.0%;animation-delay:0.15s"></i><i style="left:85.6%;animation-delay:0.52s"></i></div></div>
@@ -122,13 +125,13 @@ body.island .isle{display:block}
   <p class="msg" id="msg"></p>
   <p class="next" id="next"></p>
   <div class="cups" id="cups"></div>
-  <div class="row"><span id="count"></span><button class="link" id="undo" disabled>방금 기록 취소</button></div>
+  <div class="row"><span id="count"></span><span class="acts"><button class="link" id="undo" disabled>되돌리기</button><button class="link" id="reset" disabled>초기화</button></span></div>
   <section class="set" id="set" hidden>
     <label>스킨</label>
     <div class="seg" id="skins"></div>
     <label for="sGoal">하루 목표</label>
-    <div class="two"><input id="sGoal" type="number" min="500" max="5000" step="100"><span>ml</span></div>
-    <label for="sCup">기본 컵</label>
+    <div class="two"><input id="sGoal" type="number" min="1" max="20" step="1"><span>컵</span></div>
+    <label for="sCup">한 컵</label>
     <div class="two"><input id="sCup" type="number" min="50" max="1000" step="10"><span>ml</span></div>
     <label for="sEvery">알림 간격</label>
     <select id="sEvery"><option value="0">끄기</option><option value="30">30분</option><option value="45">45분</option><option value="60">1시간</option><option value="90">1시간 30분</option><option value="120">2시간</option></select>
@@ -147,10 +150,17 @@ const store = {
   set(v){ try { localStorage.setItem(KEY, JSON.stringify(v)); } catch {} }
 };
 const dayKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
-let S = store.get({ goal: 2000, cup: 250, every: 60, from: 10, to: 19, pinned: true, skin: "auto", mode: "island", log: {}, last: 0, warned: 0 });
+let S = store.get({ goal: 2000, goalCups: 0, cup: 250, every: 60, from: 10, to: 19, pinned: true, skin: "auto", mode: "island", log: {}, last: 0, warned: 0 });
+if (!S.goalCups) S.goalCups = Math.max(1, Math.round(S.goal / S.cup)) || 8;
+const syncGoal = () => { S.goal = S.goalCups * S.cup; };
+syncGoal();
 const startedAt = Date.now();
 const todayLog = () => S.log[dayKey()] ||= [];
 const total = (k = dayKey()) => (S.log[k] || []).reduce((a, b) => a + b.ml, 0);
+// 컵 단위로 보여 준다. 반 컵까지
+const cups = ml => Math.round(ml / S.cup * 2) / 2;
+const half = n => n === .5 ? "½" : String(n).replace(".5", "½").replace(/^0½$/, "½");
+const fmtC = ml => `${half(cups(ml))}컵`;
 const fmtL = ml => ml >= 1000 ? (ml / 1000).toFixed(1).replace(/\.0$/, "") + "L" : ml + "ml";
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 let desktop = null, trayOn = false, notifOn = false, lastTray = "";
@@ -163,10 +173,18 @@ function drink(ml){
   S.last = Date.now(); S.warned = 0;
   save();
   const h = $(".hero"); h.classList.remove("rain"); void h.offsetWidth; h.classList.add("rain");
-  flash(`+${ml}ml · ${fmtL(total())} / ${fmtL(S.goal)}`);
+  flash(`+${fmtC(ml)} · ${half(cups(total()))} / ${S.goalCups}컵`);
 }
 let flashT = 0, flashing = false;
 function flash(text){ const p = $("#pill"); flashing = true; p.textContent = text; p.classList.add("show"); clearTimeout(flashT); flashT = setTimeout(() => { flashing = false; p.classList.remove("show"); render(); }, 1600); }
+// 초기화: 실수로 지우지 않게 한 번 더 눌러야 지운다
+let resetT = 0;
+$("#reset").addEventListener("click", () => {
+  const b = $("#reset");
+  if (!b.classList.contains("sure")) { b.classList.add("sure"); b.textContent = "한 번 더 누르면 지워요"; clearTimeout(resetT); resetT = setTimeout(() => { b.classList.remove("sure"); b.textContent = "초기화"; }, 3000); return; }
+  clearTimeout(resetT); b.classList.remove("sure"); b.textContent = "초기화";
+  S.log[dayKey()] = []; S.last = Date.now(); S.warned = 0; save();
+});
 $("#undo").addEventListener("click", () => { todayLog().pop(); const l = todayLog(); S.last = l.length ? l[l.length - 1].t : 0; save(); });
 
 /* ---------- 시듦: 업무 시간 안에서 마지막 한 잔 뒤 흐른 시간 ---------- */
@@ -186,7 +204,7 @@ const STAGES = [
   [0.25, "가뭄이 시작됐어요", "warn"],
   [0.5, "숲이 누렇게 타들어 가요", "bad"],
   [0.75, "땅이 갈라지고 있어요. 비가 필요해요", "bad"],
-  [1, "극심한 가뭄이에요. 한 잔이면 비가 내려요", "bad"]
+  [1, "극심한 가뭄이에요. 한 컵이면 비가 내려요", "bad"]
 ];
 const stageOf = w => { let s = 0; STAGES.forEach((x, i) => { if (w >= x[0]) s = i; }); return s; };
 
@@ -217,34 +235,32 @@ function message(t, g, w){
   const st = stageOf(w);
   if (st) return STAGES[st];
   if (t >= g) return [0, "오늘 목표를 채웠어요. 숲이 다 자랐어요", ""];
-  if (!t) return [0, "첫 잔으로 숲에 씨앗을 심어요", ""];
+  if (!t) return [0, "첫 컵으로 숲에 씨앗을 심어요", ""];
   const h = new Date().getHours() + new Date().getMinutes() / 60, span = Math.max(1, S.to - S.from);
   const expect = clamp((h - S.from) / span);
-  if (t / g + 0.1 < expect) return [0, `지금쯤이면 ${fmtL(Math.round(g * expect / 50) * 50)}였어요`, ""];
-  return [0, `${fmtL(g - t)} 남았어요`, ""];
+  if (t / g + 0.1 < expect) return [0, `지금쯤이면 ${Math.max(1, Math.round(S.goalCups * expect))}컵이었어요`, ""];
+  return [0, `${fmtC(g - t)} 남았어요`, ""];
 }
 function render(){
   applySkin();
   const t = total(), g = S.goal, r = clamp(t / g), w = wilt();
   document.body.classList.toggle("island", S.mode === "island");
   const st0 = stageOf(w), pill = $("#pill");
-  if (!flashing) { pill.textContent = st0 >= 2 ? `${STAGES[st0][1]} · ${fmtL(t)}` : `${fmtL(t)} / ${fmtL(g)} · ${Math.round(t / g * 100)}%`; pill.classList.toggle("alert", st0 >= 2); }
-  $("#sip").setAttribute("aria-label", `물 ${S.cup}ml 기록. 오늘 ${fmtL(t)} / ${fmtL(g)}`);
-  $("#amt").innerHTML = t >= 1000 ? `${(t / 1000).toFixed(2).replace(/0$/, "")}<small>L</small>` : `${t}<small>ml</small>`;
-  $("#sub").textContent = `목표 ${fmtL(g)} · ${Math.round(t / g * 100)}%`;
+  if (!flashing) { pill.textContent = st0 >= 2 ? `${STAGES[st0][1]} · ${fmtC(t)}` : `${half(cups(t))} / ${S.goalCups}컵 · ${Math.round(t / g * 100)}%`; pill.classList.toggle("alert", st0 >= 2); }
+  $("#sip").setAttribute("aria-label", `물 한 컵 기록. 오늘 ${half(cups(t))} / ${S.goalCups}컵`);
+  $("#amt").innerHTML = `${half(cups(t))}<small>/ ${S.goalCups}컵</small>`;
+  $("#sub").textContent = `${fmtL(t)} · ${Math.round(t / g * 100)}%`;
   $("#bar").style.width = (r * 100) + "%";
   const [, m, cls] = message(t, g, w);
   $("#msg").textContent = m; $("#msg").className = "msg " + cls;
   showForest(r, w);
   const n = todayLog().length;
-  $("#count").textContent = n ? `오늘 ${n}잔` : "아직 기록이 없어요";
-  $("#undo").disabled = !n;
-  const sizes = [...new Set([+S.cup, 150, 500])];
-  while (sizes.length < 3) sizes.push(sizes[sizes.length - 1] + 100);
-  $("#cups").innerHTML = sizes.slice(0, 3).map((ml, i) => `<button class="cup ${i ? "" : "main"}" data-ml="${ml}">+${ml}ml</button>`).join("");
+  $("#count").textContent = n ? `오늘 ${n}번` : "아직 기록이 없어요";
+  $("#undo").disabled = !n; $("#reset").disabled = !n;
+  $("#cups").innerHTML = [1, .5, 2].map((c, i) => `<button class="cup ${i ? "" : "main"}" data-ml="${Math.round(c * S.cup)}">+${half(c)}컵</button>`).join("");
   const days = [...Array(7)].map((_, i) => { const d = new Date(); d.setDate(d.getDate() - 6 + i); return d; });
   const max = Math.max(g, ...days.map(d => total(dayKey(d))));
-  $("#bars").innerHTML = days.map((d, i) => { const v = total(dayKey(d)); return `<div class="b ${i === 6 ? "today" : ""}" title="${fmtL(v)}"><i class="${v >= g ? "ok" : ""}" style="height:${Math.max(6, v / max * 34)}px"></i><em>${"일월화수목금토"[d.getDay()]}</em></div>`; }).join("");
+  $("#bars").innerHTML = days.map((d, i) => { const v = total(dayKey(d)); return `<div class="b ${i === 6 ? "today" : ""}" title="${fmtC(v)}"><i class="${v >= g ? "ok" : ""}" style="height:${Math.max(6, v / max * 34)}px"></i><em>${"일월화수목금토"[d.getDay()]}</em></div>`; }).join("");
   renderNext(); updateTray();
 }
 $("#sip").addEventListener("click", () => drink(+S.cup));
@@ -266,7 +282,7 @@ function renderNext(){
   if (!+S.every) { $("#next").textContent = "알림 꺼짐"; return; }
   const t = nextAt(), w = wilt();
   if (!t) { $("#next").textContent = ""; return; }
-  $("#next").textContent = w > 0 ? "지금 한 잔 마실 차례예요" : `다음 한 잔 ${t.toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", hour12: false })}`;
+  $("#next").textContent = w > 0 ? "지금 한 컵 마실 차례예요" : `다음 한 컵 ${t.toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", hour12: false })}`;
 }
 
 // 알림: 간격이 지났을 때 한 번, 그 뒤로 시듦 단계가 올라갈 때마다 한 번씩
@@ -278,7 +294,7 @@ function check(){
   if (level > (S.warned || 0)) {
     S.warned = level; store.set(S);
     const card = $("#card"); card.classList.remove("nudge"); void card.offsetWidth; card.classList.add("nudge");
-    const body = st >= 2 ? `${STAGES[st][1].replace(/\.$/, "")}. 오늘 ${fmtL(total())} / ${fmtL(S.goal)}` : `물 한 잔 마실 시간이에요. 오늘 ${fmtL(total())} / ${fmtL(S.goal)}`;
+    const body = st >= 2 ? `${STAGES[st][1].replace(/\.$/, "")}. 오늘 ${half(cups(total()))} / ${S.goalCups}컵` : `물 한 컵 마실 시간이에요. 오늘 ${half(cups(total()))} / ${S.goalCups}컵`;
     if (notifOn) desktop.notification.show({ body }).catch(console.error);
     if (desktop?.window) desktop.window.show().catch(() => {});
   }
@@ -300,8 +316,8 @@ $("#skins").addEventListener("click", e => { const b = e.target.closest("[data-s
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", render);
 new MutationObserver(render).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
 $("#gear").addEventListener("click", () => { const s = $("#set"); s.hidden = !s.hidden; $("#gear").setAttribute("aria-expanded", !s.hidden); $("#gear").setAttribute("aria-pressed", !s.hidden); });
-const bind = (id, k) => { const el = $(id); el.value = S[k]; el.addEventListener("change", () => { const v = +el.value; if (isNaN(v) || v < +el.min || v > +el.max) { el.value = S[k]; return; } S[k] = v; S.warned = 0; save(); }); };
-bind("#sGoal", "goal"); bind("#sCup", "cup"); bind("#sEvery", "every"); bind("#sFrom", "from"); bind("#sTo", "to");
+const bind = (id, k) => { const el = $(id); el.value = S[k]; el.addEventListener("change", () => { const v = +el.value; if (isNaN(v) || v < +el.min || v > +el.max) { el.value = S[k]; return; } S[k] = v; syncGoal(); S.warned = 0; save(); }); };
+bind("#sGoal", "goalCups"); bind("#sCup", "cup"); bind("#sEvery", "every"); bind("#sFrom", "from"); bind("#sTo", "to");
 
 /* ---------- 데스크톱 앱 ---------- */
 function drawIcon(size, bw){
@@ -334,15 +350,15 @@ let trayPng = null;
 function updateTray(){
   if (!trayOn) return;
   const t = total(), st = stageOf(wilt());
-  const title = `${fmtL(t)} / ${fmtL(S.goal)}${st >= 2 ? " · 가뭄" : ""}`;
+  const title = `${half(cups(t))} / ${S.goalCups}컵${st >= 2 ? " · 가뭄" : ""}`;
   const sig = title + S.cup + S.pinned + S.mode;
   if (sig === lastTray) return; lastTray = sig;
   desktop.tray.set({
     icon: trayPng ||= drawIcon(64, true), title, toolTip: "오늘 마신 물",
     menu: [
-      { label: `+${S.cup}ml 마셨어요`, click: () => drink(S.cup) },
-      { label: "+150ml", click: () => drink(150) },
-      { label: "+500ml", click: () => drink(500) },
+      { label: "한 컵 마셨어요", click: () => drink(S.cup) },
+      { label: "+½컵", click: () => drink(Math.round(S.cup / 2)) },
+      { label: "+2컵", click: () => drink(S.cup * 2) },
       { type: "separator" },
       { label: "위젯 보이기", click: () => desktop.window.show() },
       { label: "위젯 숨기기", click: () => desktop.window.hide() },
