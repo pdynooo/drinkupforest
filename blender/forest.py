@@ -29,18 +29,18 @@ STAGES = 9
 # (u, v, 종류, 색, 크기, 나타나는 단계)
 # 가운데 대각선(뒤 바위 → 앞 연못)은 물길이라 비워 두고, 숲은 양옆에 둔다
 ITEMS = [
- (.28, .78, "grass", "mid", .85, 1), (.88, .70, "grass", "lime", .9, 1), (.52, .18, "fern", "deep", 1.0, 1), (.36, .56, "fern", "deep", .9, 1),
+ (.28, .78, "grass", "mid", .85, 1), (.95, .62, "grass", "lime", .85, 1), (.52, .18, "fern", "deep", 1.0, 1), (.36, .56, "fern", "deep", .9, 1),
  (.16, .48, "bush", "mid", .95, 2), (.78, .54, "fan", "lime", 1.0, 2), (.94, .60, "fern", "lime", .85, 2), (.04, .94, "fern", "mid", .75, 2),
  (.30, .62, "tree", "mid", 1.0, 3), (.86, .40, "bush", "deep", 1.0, 3), (.40, .76, "fan", "lime", .7, 3),
  (.62, .12, "pine", "deep", 1.1, 4), (.12, .64, "pine", "mid", 1.0, 4), (.46, .92, "fan", "yellow", .85, 4),
  (.70, .30, "tree", "deep", .95, 5), (.52, .38, "flower", "mid", .9, 5), (.34, .50, "flower", "mid", .85, 5),
  (.82, .12, "pine", "mid", .95, 6), (.10, .82, "pine", "deep", .95, 6), (.26, .92, "bush", "lime", .85, 6),
  (.94, .24, "pine", "deep", .85, 7), (.96, .06, "fern", "mid", .8, 7), (.62, .50, "flower", "mid", .8, 7),
- (.44, .62, "flower", "mid", .85, 8), (.92, .86, "fern", "mid", .8, 8), (.58, .26, "flower", "mid", .75, 8),
+ (.44, .62, "flower", "mid", .85, 8), (.97, .80, "fern", "mid", .7, 8), (.58, .26, "flower", "mid", .75, 8),
  (.20, .74, "flower", "mid", .75, 9), (.80, .66, "flower", "mid", .7, 9)]
 # 시냇물(뒤 바위 폭포 아래 → 연못)과 연못에서 왼쪽 앞 가장자리로 흘러 떨어지는 물길
 STREAM = [(.22, .22), (.32, .30), (.42, .43), (.52, .52), (.60, .62), (.66, .70)]
-OUTFLOW = [(.70, .86), (.70, .96), (.70, 1.13)]
+OUTFLOW = [(.70, .86), (.70, .96), (.70, 1.06)]
 # 꽃밭: 마지막 두 단계에 잔디 위로 작은 꽃이 핀다
 BLOOM = [(.20, .56), (.40, .82), (.56, .80), (.24, .86), (.36, .96), (.84, .78), (.96, .72), (.74, .20), (.90, .48), (.40, .30),
          (.06, .72), (.60, .40), (.98, .34), (.30, .42), (.82, .92), (.14, .96), (.48, .66), (.68, .44), (.86, .60), (.50, .30)]
@@ -395,9 +395,12 @@ def foam(p, r, n=7, seed=0):
     obj(SPH, m, T(p + Vector((0, 0, r * .25))) @ S(r * 1.1, r * 1.1, r * .8))
 
 # 뒤 모서리 바위 언덕: (u, v, 반지름, 높이, 바닥 높이)
-ROCKS = [(.12, .12, .36, 0.93, 0.00), (.13, .11, .26, 0.63, 0.75), (.30, .06, .26, 0.72, 0.00), (.06, .30, .26, 0.69, 0.00), (.44, .03, .2, 0.51, 0.00),
-         (.03, .45, .2, 0.48, 0.00), (.26, .18, .16, 0.33, 0.00), (.18, .27, .15, 0.30, 0.00), (.28, .05, .17, 0.39, 0.57), (.05, .28, .16, 0.36, 0.54)]
-ROCK_TOP = (.5 + .42) * 1.5
+# 뒤 모서리 바위: 두 기둥 사이 틈에서 물이 흘러나온다. (u, v, 반지름, 높이, 바닥 높이)
+ROCKS = [(.06, .26, .27, 1.1, 0), (.26, .06, .27, 1.1, 0), (.07, .25, .18, .45, .9), (.25, .07, .18, .45, .9),
+         (.07, .07, .3, .78, 0), (.38, .04, .2, .52, 0), (.04, .40, .2, .48, 0), (.48, .02, .15, .32, 0), (.02, .52, .15, .3, 0),
+         (.31, .17, .11, .16, 0), (.17, .31, .11, .15, 0)]
+GAP, LEDGE = (.12, .12), .74
+ROCK_TOP = 1.3
 
 from mathutils import Quaternion
 def flow(path, widths, thick, c, q=None):
@@ -428,43 +431,98 @@ def bubbles(p, r, spread, seed=0):
         q = p + spread[0] * (x * r) + spread[1] * (y * r) + Vector((0, 0, rr * .35))
         obj(SPH, m, T(q) @ S(rr, rr, rr * .8))
 
+def fall_mat(top, mid, bot, fade=0.0, lip=0.0):
+    """폭포 재질: 흐르는 방향(V)으로 색이 바뀌고, 세로로 늘인 노이즈가 하얀 물줄기 결을 만든다"""
+    m = bpy.data.materials.new("fall%d" % len(MATS)); m.use_nodes = True; nt = m.node_tree; N = nt.nodes; L = nt.links.new
+    b = N["Principled BSDF"]
+    b.inputs["Roughness"].default_value = .12
+    for nm in ("Coat Weight", "Clearcoat"):
+        if nm in b.inputs: b.inputs[nm].default_value = .6; break
+    uv = N.new("ShaderNodeUVMap"); sep = N.new("ShaderNodeSeparateXYZ"); L(uv.outputs[0], sep.inputs[0])
+    g = N.new("ShaderNodeValToRGB"); L(sep.outputs["Y"], g.inputs[0])
+    els = g.color_ramp.elements
+    els[0].position, els[1].position = 0, 1
+    lin = lambda h: (*[v ** 2.2 for v in sat(h)], 1)
+    els[0].color = lin(top); els[1].color = lin(bot)
+    e = els.new(.45); e.color = lin(mid)
+    if lip: e2 = els.new(lip); e2.color = lin(mid); els[0].color = lin("#f2fbfd")
+    # 세로 물줄기 결
+    mp = N.new("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (14, 1.6, 1); L(uv.outputs[0], mp.inputs[0])
+    nz = N.new("ShaderNodeTexNoise"); nz.inputs["Scale"].default_value = 2.2; nz.inputs["Detail"].default_value = 3; L(mp.outputs[0], nz.inputs["Vector"])
+    st = N.new("ShaderNodeValToRGB"); L(nz.outputs["Fac"], st.inputs[0])
+    st.color_ramp.elements[0].position = .5; st.color_ramp.elements[1].position = .58
+    mx = N.new("ShaderNodeMixRGB"); mx.inputs["Color2"].default_value = lin("#ffffff")
+    L(st.outputs["Color"], mx.inputs["Fac"]); L(g.outputs["Color"], mx.inputs["Color1"])
+    L(mx.outputs["Color"], b.inputs["Base Color"])
+    if fade:   # 끝으로 갈수록 투명하게 사라진다
+        mr = N.new("ShaderNodeMapRange"); mr.inputs["From Min"].default_value = 1 - fade; mr.inputs["From Max"].default_value = 1
+        mr.inputs["To Min"].default_value = 1; mr.inputs["To Max"].default_value = 0
+        L(sep.outputs["Y"], mr.inputs["Value"]); L(mr.outputs["Result"], b.inputs["Alpha"])
+    return m
+
+def fall_sheet(path, w0, w1, wdir, m, bulge=.018):
+    """물줄기 띠: 가로로 살짝 볼록한 단면, UV(가로 u, 흐름 v)"""
+    bm = bmesh.new(); uvl = bm.loops.layers.uv.new(); cols = 7; rows = []
+    for i, p in enumerate(path):
+        t = i / (len(path) - 1)
+        tan = (path[min(i + 1, len(path) - 1)] - path[max(i - 1, 0)]).normalized()
+        nrm = tan.cross(wdir).normalized()
+        hw = w0 + (w1 - w0) * t
+        rows.append([bm.verts.new(p + wdir * (hw * (j / (cols - 1) * 2 - 1)) + nrm * (bulge * math.sin(j / (cols - 1) * math.pi))) for j in range(cols)])
+    for i in range(len(rows) - 1):
+        for j in range(cols - 1):
+            f = bm.faces.new((rows[i][j], rows[i][j + 1], rows[i + 1][j + 1], rows[i + 1][j]))
+            for lp, (uu, vv) in zip(f.loops, ((j, i), (j + 1, i), (j + 1, i + 1), (j, i + 1))):
+                lp[uvl].uv = (uu / (cols - 1), vv / (len(rows) - 1))
+    me = bpy.data.meshes.new("fall"); bm.to_mesh(me); bm.free()
+    for pg in me.polygons: pg.use_smooth = True
+    o = bpy.data.objects.new("fall", me); COL.objects.link(o); me.materials.append(m)
+    so = o.modifiers.new("t", "SOLIDIFY"); so.thickness = .012; so.offset = 0
+    ss = o.modifiers.new("s", "SUBSURF"); ss.levels = 1; ss.render_levels = 2
+    return o
+
+def splash(p, r, seed=0):
+    """떨어진 자리의 하얀 물보라: 가운데 솟은 거품 + 둘레 고리"""
+    m = mat("#f7fcfd", rough=.25, coat=.8)
+    meta(m, [(p + Vector((0, 0, r * .25)), (r * .7, r * .7, r * .55))] +
+            [(p + Vector((math.cos(a) * r * 1.05, math.sin(a) * r * 1.05, r * .08)), (r * .32, r * .32, r * .22)) for a in [k / 9 * math.tau + seed for k in range(9)]], res=.006)
+
 def cascade(big, zt, w):
-    """뒤 바위 앞면을 타고 흘러내리는 폭포"""
-    u0, v0, r0, H0, _ = ROCKS[0]; base = XY(u0, v0)
-    c = mat(mix("#a6e3f2", "#b9b49a", w), rough=.06, coat=1)
+    """두 바위 기둥 사이 틈에서 앞으로 떨어지는 폭포 → 아래 작은 웅덩이"""
+    gap = XY(*GAP)
+    lipp = gap + DEPTH * .3 + Vector((0, 0, LEDGE))
+    pool = XY(.25, .25) + Vector((0, 0, zt + .015))
+    path = []
+    n = 22
+    for i in range(n + 1):
+        t = i / n
+        hz = lipp.z + (pool.z - lipp.z) * t * t                 # 포물선으로 떨어진다
+        hp = lipp + (pool - lipp) * (.15 * t + .85 * t ** 1.6)
+        path.append(Vector((hp.x, hp.y, hz)) + DEPTH * (.06 * math.sin(t * math.pi)))
+    m = fall_mat("#bfeaf4", "#8fd6ec", "#e9f8fc")
+    fall_sheet(path, .045 + .03 * big, .075 + .05 * big, VIEW, m)
+    # 틈 위 물웅덩이(물이 흘러나오는 곳)
+    c = mat(mix("#8fd6ec", "#b9b49a", w), rough=.05, coat=1)
+    meta(c, [(gap + DEPTH * (.1 + .07 * k) + Vector((0, 0, LEDGE - .01 - .005 * k)), (.08, .07 + .03 * big, .022)) for k in range(4)], res=.008)
+    splash(pool + Vector((0, 0, .005)), .07 + .03 * big)
+
+def edge_fall(zt, w):
+    """연못 물이 앞 가장자리를 둥글게 넘어 흙벽 앞으로 떨어지고, 아래에서 옅어진다"""
+    x0 = XY(.70, 1.0).x
     path = []
     n = 26
     for i in range(n + 1):
-        t = i / n; z = H0 * (.82 - .82 * t) + (zt + .03) * t
-        zz = max(0, z) / H0
-        front = r0 * math.sqrt(max(0, 1 - zz * zz)) + .045 + .05 * t * t
-        path.append(base + DEPTH * front + VIEW * (.03 * math.sin(t * 5)) + Vector((0, 0, z)))
-    widths = (.04 + .03 * big, .07 + .07 * big)
-    flow(path, widths, .045, c)
-    ripples(path, widths, DEPTH * .046, 3)
-    # 꼭대기 샘: 바위 위 작은 물웅덩이
-    top = base + DEPTH * (r0 * math.sqrt(1 - .82 ** 2) * .6) + Vector((0, 0, H0 * .84))
-    meta(c, [(top, (.07, .09 + .03 * big, .03))], res=.008)
-    bubbles(path[-1] + DEPTH * .03, .045 + .03 * big, (VIEW, DEPTH), 0)
-
-def edge_fall(zt, w):
-    """연못 물이 앞 가장자리를 넘어 흙벽을 타고 떨어진다"""
-    c = mat(mix("#a6e3f2", "#b9b49a", w), rough=.06, coat=1)
-    x0 = XY(.70, 1.0).x; q = Quaternion((0, 0, 1), -math.pi / 4)   # 폭 = 세계 x축, 두께 = y축
-    path = []
-    n = 24
-    for i in range(n + 1):
         t = i / n
-        if t < .25:     # 가장자리를 둥글게 넘는다
-            a = t / .25 * math.pi / 2
-            y = -1.46 - .2 * math.sin(a); z = zt + .01 - .1 * (1 - math.cos(a))
+        if t < .22:
+            a = t / .22 * math.pi / 2
+            y = -1.48 - .22 * math.sin(a); z = zt + .012 - .09 * (1 - math.cos(a))
         else:
-            tt = (t - .25) / .75; y = -1.66 - .03 * tt * tt; z = zt - .08 - (.5 + zt - .08 + .02) * tt
-        path.append(Vector((x0 + .015 * math.sin(t * 6), y, z)))
-    widths = (.08, .17)
-    flow(path, widths, .03, c, q)
-    ripples(path, widths, Vector((0, -.034, 0)), 3, q, Vector((1, 0, 0)))
-    bubbles(path[-1] + Vector((0, -.03, -.02)), .05, (Vector((1, 0, 0)), Vector((0, -1, 0))), 1)
+            tt = (t - .22) / .78; y = -1.70 - .05 * tt; z = zt - .08 - .62 * tt
+        path.append(Vector((x0, y, z)))
+    m = fall_mat("#bfeaf4", "#8fd6ec", "#e9f8fc", fade=.3, lip=.12)
+    fall_sheet(path, .15, .21, Vector((1, 0, 0)), m, .016)
+
+
 def rocks(hk, w):
     cols = [dry("#b3ab9d", w * .4), dry("#c6bdac", w * .4), dry("#a09a90", w * .4)]
     for i, (u, v, r, h, z0) in enumerate(ROCKS):
@@ -474,7 +532,7 @@ def rocks(hk, w):
         c = cols[i % 3]
         obj(SPH, mat(c, rough=.5, coat=.35), T(p + Vector((0, 0, Z - .03))) @ R("Z", i * .7) @ S(r, r * .88, H))
         obj(SPH, mat(mix(c, "#ffffff", .14), rough=.5, coat=.35), T(p + Vector((0, 0, Z + H * .45)) + DEPTH * (r * .18)) @ R("Z", i * 1.3) @ S(r * .7, r * .64, H * .55))
-        if hk > .9 and i in (1, 2, 3, 8, 9):   # 꼭대기 이끼
+        if hk > .9 and i in (2, 3, 5, 6):   # 꼭대기 이끼
             obj(SPH, mat(dry(PAL["mid"], w), rough=.45, coat=.4), T(p + Vector((0, 0, Z + H * .9))) @ S(r * .55, r * .5, r * .18))
 
 def bloom_flower(p, c, k):
@@ -496,7 +554,7 @@ def scene_state(r, w):
     sp, op = catmull(STREAM), catmull(OUTFLOW, 6)
     ch = []
     if flow: ch.append((sp, .07 + .06 * flow, .55))
-    if st >= 8: ch.append((op, .1, .5))
+    if st >= 8: ch.append((op, .14, .5))
     paint_mask(pscale, ch)
     grass.material_slots[0].material = grass_mat(ramp(w, ["#8db05a", "#aab05a", "#c4a35e", "#c9ae86"]), ramp(w, ["#5b7440", "#76703e", "#8f7652", "#a88d68"]))
     soil.material_slots[0].material = mat(ramp(w, ["#8a5530", "#9a6a42", "#a88258"]), rough=.55, coat=.3)
@@ -527,7 +585,7 @@ def scene_state(r, w):
         big = 1 if st >= 8 else .5
         cascade(big, zt, w)
     if st >= 8:
-        if wr > .3: water_chain(op, .08 * wr, zt + .01, band, inner)
+        if wr > .3: water_chain(op, .12 * wr, zt + .01, band, inner)
         if w < .4: edge_fall(zt, w)
     # 연잎 · 부들
     for i, (dv, df, rr, at) in enumerate([(-.22, .02, .17, 3), (.18, .14, .14, 5), (-.02, -.2, .12, 8)]):
