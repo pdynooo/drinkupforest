@@ -208,10 +208,11 @@ const STAGES = [
 ];
 const stageOf = w => { let s = 0; STAGES.forEach((x, i) => { if (w >= x[0]) s = i; }); return s; };
 
-/* ---------- 숲 그림: 블렌더로 미리 렌더링한 12장(자람 4 × 가뭄 3) ---------- */
+/* ---------- 숲 그림: 블렌더로 미리 렌더링한 30장(자람 10 × 가뭄 3) ---------- */
 let curSrc = "", front = "fa";
 // 렌더링한 단계(퍼센트). 장면을 더 렌더링하면 여기에 값만 더한다
-const GROW = [0, 33, 67, 100], DRYS = [0, 50, 100];
+// 성장 10단계(0~9). 하루 9시간 근무 기준으로 한 시간에 한 단계
+const GROW = [0, 11, 22, 33, 44, 56, 67, 78, 89, 100], DRYS = [0, 50, 100];
 const near = (list, x) => list.reduce((a, b) => Math.abs(b - x) < Math.abs(a - x) ? b : a);
 const frameSrc = (g, d) => `frames/f_${g}_${d}.webp`;
 const preload = src => { const i = new Image(); i.src = src; };
