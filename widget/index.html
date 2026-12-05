@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>물 마시기</title>
+<script type="application/json" id="claude-artifacts-manifest">{"permissions": ["overlay", "menu-bar", "notifications", "shortcuts"]}</script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable.min.css">
+<style>
+/* VOICE: 조용하고 정갈한 데스크 오브제. 장식 대신 여백.
+   IDEA: 책상 위 작은 화분 — 내가 마신 물이 곧 이 식물의 물이다.
+   PICTURE: 카드 위쪽 절반, 가는 선의 식물 일러스트. 마시면 자라고 안 마시면 단계적으로 시들어 말라 비틀어진다.
+   COLOUR and TYPE: 스킨 3종(화이트·세이지·나이트) + 자동. Pretendard 한 서체, 숫자는 tabular.
+   LAYOUT: 340px 세로 카드. 식물 → 큰 숫자·진행 막대 → 컵 버튼 → 7일 → 설정(톱니로 펼침). */
+:root{color-scheme:light dark}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:light-dark(#e7e5e1,#0b0c0e);font:15px/1.5 "Pretendard Variable",Pretendard,-apple-system,BlinkMacSystemFont,system-ui,sans-serif;-webkit-font-smoothing:antialiased;overflow-x:clip;display:grid;place-items:center;padding:24px}
+body.app{background:transparent;padding:8px;place-items:stretch}
+.card{--card:#fff;--ink:#17181a;--mute:#8d9095;--line:#eeeeec;--soft:#f5f5f3;--acc:#2f7cf6;--pot:#ebe7e1;--pot2:#d9d3ca;--rim:#f3f0eb;--bloom:#f0738f;--bloom2:#ffd36b;--leaf:#4f9a5d;--leaf2:#2f6e3d;
+  width:min(340px,100%);background:var(--card);color:var(--ink);border-radius:24px;box-shadow:0 0 0 .5px rgba(0,0,0,.08),0 24px 48px -20px rgba(0,0,0,.35);overflow:hidden;display:flex;flex-direction:column}
+.card[data-skin=sage]{--card:#e8ece4;--ink:#1e2a22;--mute:#6f7c72;--line:#d6ddd1;--soft:#dfe5da;--acc:#3c6b4f;--pot:#c8724f;--pot2:#a8593b;--rim:#d68a69;--bloom:#f2b3c0;--bloom2:#f7d58a;--leaf:#4e8b5a;--leaf2:#2e5f3a}
+.card[data-skin=night]{--card:#141518;--ink:#f1f2f4;--mute:#868a92;--line:#24262b;--soft:#1c1e22;--acc:#6aaeff;--pot:#2b2e34;--pot2:#1f2125;--rim:#3a3e45;--bloom:#ff8aa5;--bloom2:#ffd36b;--leaf:#5fae6c;--leaf2:#3c7f49;box-shadow:0 0 0 .5px rgba(255,255,255,.08),0 24px 48px -20px rgba(0,0,0,.7)}
+body.app .card{width:100%;height:100%;overflow:auto}
+.bar{display:flex;align-items:center;gap:4px;padding:12px 12px 0 18px;app-region:drag;-webkit-app-region:drag}
+.bar button{app-region:no-drag;-webkit-app-region:no-drag}
+.ttl{font-size:13px;font-weight:600;color:var(--mute);margin-inline-end:auto}
+.ic{background:none;border:0;color:var(--mute);width:32px;height:32px;border-radius:10px;cursor:pointer;display:grid;place-items:center}
+.ic:hover{background:var(--soft);color:var(--ink)}
+.ic[aria-pressed=true]{color:var(--acc)}
+.hero{--heat:0;position:relative;height:236px;overflow:hidden;margin:2px 10px 0;border-radius:18px;background:radial-gradient(120% 90% at 50% 20%,rgba(255,176,72,var(--heat)),transparent 70%)}
+.stat{padding:0 20px;display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.amt{font-size:40px;font-weight:700;letter-spacing:-.03em;line-height:1;font-variant-numeric:tabular-nums;white-space:nowrap}
+.amt small{font-size:17px;font-weight:600;color:var(--mute);margin-inline-start:3px;letter-spacing:0}
+.sub{font-size:13px;color:var(--mute);white-space:nowrap;font-variant-numeric:tabular-nums}
+.prog{margin:12px 20px 0;height:4px;border-radius:4px;background:var(--line);overflow:hidden}
+.prog i{display:block;height:100%;background:var(--acc);border-radius:4px;width:0}
+.msg{margin:12px 20px 0;font-size:14px;font-weight:600;min-height:21px}
+.msg.warn{color:#c0812a}.msg.bad{color:#b2552f}
+.card[data-skin=night] .msg.warn{color:#e6a94f}.card[data-skin=night] .msg.bad{color:#ec7d55}
+.next{margin:2px 20px 0;font-size:12px;color:var(--mute);min-height:18px}
+.cups{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:14px 20px 6px}
+.cup{font:inherit;background:var(--soft);color:var(--ink);border:0;border-radius:12px;height:46px;cursor:pointer;font-size:14px;font-weight:600;font-variant-numeric:tabular-nums}
+.cup.main{background:var(--ink);color:var(--card)}
+.cup:hover{filter:brightness(.97)}
+.cup:active{transform:scale(.98)}
+.row{display:flex;justify-content:space-between;align-items:center;padding:0 20px 8px;font-size:12px;color:var(--mute)}
+.link{background:none;border:0;font:inherit;color:var(--mute);text-decoration:underline;text-underline-offset:3px;cursor:pointer;padding:6px 0;min-height:32px}
+.link:disabled{opacity:.35;cursor:default;text-decoration:none}
+.week{margin:4px 20px 0;padding:14px 0 16px;border-top:1px solid var(--line)}
+.bars{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;align-items:end;height:52px}
+.b{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:6px;height:100%}
+.b i{display:block;width:6px;border-radius:3px;background:var(--line);min-height:6px}
+.b i.ok{background:var(--acc)}
+.b em{font-style:normal;font-size:11px;color:var(--mute)}
+.b.today em{color:var(--ink);font-weight:700}
+.set{margin:0 20px;padding:14px 0 16px;border-top:1px solid var(--line);display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px 12px;align-items:center;font-size:13px}
+.set[hidden]{display:none}
+.set label{color:var(--mute)}
+.set input,.set select{font:inherit;font-size:16px;color:var(--ink);background:var(--soft);border:0;border-radius:10px;padding:6px 10px;height:36px;width:100%}
+.two{display:flex;gap:6px;align-items:center;color:var(--mute)}
+.seg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;background:var(--soft);padding:3px;border-radius:10px}
+.seg button{font:inherit;font-size:12px;border:0;background:none;color:var(--mute);height:30px;border-radius:8px;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--card);color:var(--ink);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.note{margin:0 20px;padding:12px 0 16px;border-top:1px solid var(--line);font-size:12px;color:var(--mute);display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.note:empty{display:none}
+.btn{font:inherit;font-size:13px;font-weight:600;background:var(--ink);color:var(--card);border:0;border-radius:10px;padding:0 14px;height:34px;cursor:pointer}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.hero img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;opacity:0}
+.hero img.on{opacity:1}
+.drops{position:absolute;inset:0;pointer-events:none}
+.drops i{position:absolute;top:-12%;width:3px;height:14px;border-radius:3px;background:linear-gradient(#bfe0fb00,#7fb8e8);opacity:0}
+@media(prefers-reduced-motion:no-preference){
+  .prog i{transition:width .5s ease}
+  .hero img{transition:opacity .9s ease}
+  .hero.rain .drops i{animation:rain .9s linear 2}
+  .hero.rain img.on{animation:revive .8s cubic-bezier(.3,1.5,.5,1) .5s 1;transform-origin:50% 80%}
+  .card.nudge{animation:nudge .5s ease 2}
+}
+@keyframes rain{0%{opacity:0;transform:translateY(0)}15%{opacity:.9}100%{opacity:0;transform:translateY(200px)}}
+@keyframes revive{0%{transform:scale(.98,.95)}60%{transform:scale(1.01,1.02)}100%{transform:none}}
+@keyframes nudge{25%{transform:translateX(-3px)}75%{transform:translateX(3px)}}
+</style>
+</head>
+<body>
+<main class="card" id="card">
+  <div class="bar">
+    <span class="ttl">오늘의 물</span>
+    <button class="ic" id="pin" aria-pressed="true" title="항상 위에 띄우기" aria-label="항상 위에 띄우기" hidden>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5M9 3h6l-1 6 4 4H6l4-4z"/></svg>
+    </button>
+    <button class="ic" id="gear" aria-expanded="false" aria-controls="set" title="설정" aria-label="설정">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg>
+    </button>
+  </div>
+  <div class="hero" role="img" aria-label="숲"><img id="fa" alt=""><img id="fb" alt=""><div class="drops" aria-hidden="true"><i style="left:12.0%;animation-delay:0.00s"></i><i style="left:16.6%;animation-delay:0.37s"></i><i style="left:21.2%;animation-delay:0.14s"></i><i style="left:25.8%;animation-delay:0.51s"></i><i style="left:30.4%;animation-delay:0.28s"></i><i style="left:35.0%;animation-delay:0.05s"></i><i style="left:39.6%;animation-delay:0.42s"></i><i style="left:44.2%;animation-delay:0.19s"></i><i style="left:48.8%;animation-delay:0.56s"></i><i style="left:53.4%;animation-delay:0.33s"></i><i style="left:58.0%;animation-delay:0.10s"></i><i style="left:62.6%;animation-delay:0.47s"></i><i style="left:67.2%;animation-delay:0.24s"></i><i style="left:71.8%;animation-delay:0.01s"></i><i style="left:76.4%;animation-delay:0.38s"></i><i style="left:81.0%;animation-delay:0.15s"></i><i style="left:85.6%;animation-delay:0.52s"></i></div></div>
+  <div class="stat"><div class="amt" id="amt">0<small>ml</small></div><div class="sub" id="sub"></div></div>
+  <div class="prog"><i id="bar"></i></div>
+  <p class="msg" id="msg"></p>
+  <p class="next" id="next"></p>
+  <div class="cups" id="cups"></div>
+  <div class="row"><span id="count"></span><button class="link" id="undo" disabled>방금 기록 취소</button></div>
+  <section class="set" id="set" hidden>
+    <label>스킨</label>
+    <div class="seg" id="skins"></div>
+    <label for="sGoal">하루 목표</label>
+    <div class="two"><input id="sGoal" type="number" min="500" max="5000" step="100"><span>ml</span></div>
+    <label for="sCup">기본 컵</label>
+    <div class="two"><input id="sCup" type="number" min="50" max="1000" step="10"><span>ml</span></div>
+    <label for="sEvery">알림 간격</label>
+    <select id="sEvery"><option value="0">끄기</option><option value="30">30분</option><option value="45">45분</option><option value="60">1시간</option><option value="90">1시간 30분</option><option value="120">2시간</option></select>
+    <label for="sFrom">업무 시간</label>
+    <div class="two"><input id="sFrom" type="number" min="0" max="23"><span>시 ~</span><input id="sTo" type="number" min="1" max="24"><span>시</span></div>
+  </section>
+  <section class="week"><div class="bars" id="bars"></div></section>
+  <div class="note" id="note"></div>
+</main>
+<script>
+{
+const $ = s => document.querySelector(s);
+const KEY = "water-widget-v1";
+const store = {
+  get(d){ try { const v = localStorage.getItem(KEY); return v ? { ...d, ...JSON.parse(v) } : d; } catch { return d; } },
+  set(v){ try { localStorage.setItem(KEY, JSON.stringify(v)); } catch {} }
+};
+const dayKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+let S = store.get({ goal: 2000, cup: 250, every: 60, from: 10, to: 19, pinned: true, skin: "auto", log: {}, last: 0, warned: 0 });
+const startedAt = Date.now();
+const todayLog = () => S.log[dayKey()] ||= [];
+const total = (k = dayKey()) => (S.log[k] || []).reduce((a, b) => a + b.ml, 0);
+const fmtL = ml => ml >= 1000 ? (ml / 1000).toFixed(1).replace(/\.0$/, "") + "L" : ml + "ml";
+const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+let desktop = null, trayOn = false, notifOn = false, lastTray = "";
+
+function prune(){ const keep = new Set([...Array(8)].map((_, i) => { const d = new Date(); d.setDate(d.getDate() - i); return dayKey(d); })); for (const k in S.log) if (!keep.has(k)) delete S.log[k]; }
+function save(){ prune(); store.set(S); render(); }
+
+function drink(ml){
+  todayLog().push({ ml, t: Date.now() });
+  S.last = Date.now(); S.warned = 0;
+  save();
+  const h = $(".hero"); h.classList.remove("rain"); void h.offsetWidth; h.classList.add("rain");
+}
+$("#undo").addEventListener("click", () => { todayLog().pop(); const l = todayLog(); S.last = l.length ? l[l.length - 1].t : 0; save(); });
+
+/* ---------- 시듦: 업무 시간 안에서 마지막 한 잔 뒤 흐른 시간 ---------- */
+const interval = () => +S.every || 60;
+function dryMinutes(now = Date.now()){
+  const from = new Date(now); from.setHours(S.from, 0, 0, 0);
+  const to = new Date(now); to.setHours(S.to, 0, 0, 0);
+  const start = Math.max(S.last && dayKey(new Date(S.last)) === dayKey() ? S.last : 0, from.getTime());
+  const end = Math.min(now, to.getTime());
+  return Math.max(0, (end - start) / 60000);
+}
+// 0: 싱싱 ~ 1: 바싹 마름. 간격만큼은 봐주고, 그 뒤 간격의 3배 동안 서서히 마른다
+const wilt = () => total() >= S.goal ? 0 : clamp((dryMinutes() - interval()) / (interval() * 3));
+const STAGES = [
+  [0, "", ""],
+  [0.01, "땅이 조금 말라 가요. 한 모금 어때요?", "warn"],
+  [0.25, "가뭄이 시작됐어요", "warn"],
+  [0.5, "숲이 누렇게 타들어 가요", "bad"],
+  [0.75, "땅이 갈라지고 있어요. 비가 필요해요", "bad"],
+  [1, "극심한 가뭄이에요. 한 잔이면 비가 내려요", "bad"]
+];
+const stageOf = w => { let s = 0; STAGES.forEach((x, i) => { if (w >= x[0]) s = i; }); return s; };
+
+/* ---------- 숲 그림: 블렌더로 미리 렌더링한 36장(자람 6 × 가뭄 6) ---------- */
+let curSrc = "", front = "fa";
+// 렌더링한 단계(퍼센트). 장면을 더 렌더링하면 여기에 값만 더한다
+const GROW = [0, 33, 67, 100], DRYS = [0, 50, 100];
+const near = (list, x) => list.reduce((a, b) => Math.abs(b - x) < Math.abs(a - x) ? b : a);
+const frameSrc = (g, d) => `frames/f_${g}_${d}.webp`;
+const preload = src => { const i = new Image(); i.src = src; };
+function showForest(r, w){
+  const g = near(GROW, clamp(r) * 100), d = near(DRYS, clamp(w) * 100), src = frameSrc(g, d);
+  const st = stageOf(w);
+  $(".hero").setAttribute("aria-label", st ? STAGES[st][1] : r >= 1 ? "다 자란 숲" : "자라는 숲");
+  $(".hero").style.setProperty("--heat", (w * .55).toFixed(2));
+  if (src === curSrc) return;
+  curSrc = src;
+  const back = front === "fa" ? "fb" : "fa", img = $("#" + back);
+  img.onload = () => { if (curSrc !== src) return; img.classList.add("on"); $("#" + front).classList.remove("on"); front = back; };
+  img.onerror = () => {};
+  img.src = src;
+  const gi = GROW.indexOf(g), di = DRYS.indexOf(d);
+  [[GROW[gi + 1], d], [g, DRYS[di + 1]], [g, 0]].forEach(([a, b]) => { if (a != null && b != null) preload(frameSrc(a, b)); });
+}
+
+/* ---------- 화면 ---------- */
+function message(t, g, w){
+  const st = stageOf(w);
+  if (st) return STAGES[st];
+  if (t >= g) return [0, "오늘 목표를 채웠어요. 숲이 다 자랐어요", ""];
+  if (!t) return [0, "첫 잔으로 숲에 씨앗을 심어요", ""];
+  const h = new Date().getHours() + new Date().getMinutes() / 60, span = Math.max(1, S.to - S.from);
+  const expect = clamp((h - S.from) / span);
+  if (t / g + 0.1 < expect) return [0, `지금쯤이면 ${fmtL(Math.round(g * expect / 50) * 50)}였어요`, ""];
+  return [0, `${fmtL(g - t)} 남았어요`, ""];
+}
+function render(){
+  applySkin();
+  const t = total(), g = S.goal, r = clamp(t / g), w = wilt();
+  $("#amt").innerHTML = t >= 1000 ? `${(t / 1000).toFixed(2).replace(/0$/, "")}<small>L</small>` : `${t}<small>ml</small>`;
+  $("#sub").textContent = `목표 ${fmtL(g)} · ${Math.round(t / g * 100)}%`;
+  $("#bar").style.width = (r * 100) + "%";
+  const [, m, cls] = message(t, g, w);
+  $("#msg").textContent = m; $("#msg").className = "msg " + cls;
+  showForest(r, w);
+  const n = todayLog().length;
+  $("#count").textContent = n ? `오늘 ${n}잔` : "아직 기록이 없어요";
+  $("#undo").disabled = !n;
+  const sizes = [...new Set([+S.cup, 150, 500])];
+  while (sizes.length < 3) sizes.push(sizes[sizes.length - 1] + 100);
+  $("#cups").innerHTML = sizes.slice(0, 3).map((ml, i) => `<button class="cup ${i ? "" : "main"}" data-ml="${ml}">+${ml}ml</button>`).join("");
+  const days = [...Array(7)].map((_, i) => { const d = new Date(); d.setDate(d.getDate() - 6 + i); return d; });
+  const max = Math.max(g, ...days.map(d => total(dayKey(d))));
+  $("#bars").innerHTML = days.map((d, i) => { const v = total(dayKey(d)); return `<div class="b ${i === 6 ? "today" : ""}" title="${fmtL(v)}"><i class="${v >= g ? "ok" : ""}" style="height:${Math.max(6, v / max * 34)}px"></i><em>${"일월화수목금토"[d.getDay()]}</em></div>`; }).join("");
+  renderNext(); updateTray();
+}
+$("#cups").addEventListener("click", e => { const b = e.target.closest("[data-ml]"); if (b) drink(+b.dataset.ml); });
+
+function nextAt(){
+  if (!+S.every || total() >= S.goal) return null;
+  const now = Date.now(), to = new Date(); to.setHours(S.to, 0, 0, 0);
+  const left = interval() - dryMinutes(now);
+  const t = new Date(now + Math.max(0, left) * 60000);
+  const from = new Date(); from.setHours(S.from, 0, 0, 0);
+  if (now < from.getTime()) return new Date(from.getTime() + interval() * 60000);
+  return t < to ? t : null;
+}
+function renderNext(){
+  if (!+S.every) { $("#next").textContent = "알림 꺼짐"; return; }
+  const t = nextAt(), w = wilt();
+  if (!t) { $("#next").textContent = ""; return; }
+  $("#next").textContent = w > 0 ? "지금 한 잔 마실 차례예요" : `다음 한 잔 ${t.toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", hour12: false })}`;
+}
+
+// 알림: 간격이 지났을 때 한 번, 그 뒤로 시듦 단계가 올라갈 때마다 한 번씩
+function check(){
+  render();
+  if (!+S.every || total() >= S.goal) return;
+  const due = dryMinutes() >= interval(), st = stageOf(wilt());
+  const level = due ? 1 + st : 0;
+  if (level > (S.warned || 0)) {
+    S.warned = level; store.set(S);
+    const card = $("#card"); card.classList.remove("nudge"); void card.offsetWidth; card.classList.add("nudge");
+    const body = st >= 2 ? `${STAGES[st][1].replace(/\.$/, "")}. 오늘 ${fmtL(total())} / ${fmtL(S.goal)}` : `물 한 잔 마실 시간이에요. 오늘 ${fmtL(total())} / ${fmtL(S.goal)}`;
+    if (notifOn) desktop.notification.show({ body }).catch(console.error);
+    if (desktop?.window) desktop.window.show().catch(() => {});
+  }
+}
+
+/* ---------- 스킨 · 설정 ---------- */
+const SKINS = [["auto", "자동"], ["white", "화이트"], ["sage", "세이지"], ["night", "나이트"]];
+function applySkin(){
+  let s = S.skin;
+  if (s === "auto") {
+    const th = document.documentElement.dataset.theme;
+    const dark = th ? th === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+    s = dark ? "night" : "white";
+  }
+  $("#card").dataset.skin = s;
+}
+$("#skins").innerHTML = SKINS.map(([k, n]) => `<button data-skin="${k}" aria-pressed="${S.skin === k}">${n}</button>`).join("");
+$("#skins").addEventListener("click", e => { const b = e.target.closest("[data-skin]"); if (!b) return; S.skin = b.dataset.skin; $("#skins").querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b)); save(); });
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", render);
+new MutationObserver(render).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+$("#gear").addEventListener("click", () => { const s = $("#set"); s.hidden = !s.hidden; $("#gear").setAttribute("aria-expanded", !s.hidden); $("#gear").setAttribute("aria-pressed", !s.hidden); });
+const bind = (id, k) => { const el = $(id); el.value = S[k]; el.addEventListener("change", () => { const v = +el.value; if (isNaN(v) || v < +el.min || v > +el.max) { el.value = S[k]; return; } S[k] = v; S.warned = 0; save(); }); };
+bind("#sGoal", "goal"); bind("#sCup", "cup"); bind("#sEvery", "every"); bind("#sFrom", "from"); bind("#sTo", "to");
+
+/* ---------- 데스크톱 앱 ---------- */
+function drawIcon(size, bw){
+  const c = document.createElement("canvas"); c.width = c.height = size;
+  const g = c.getContext("2d"), s = size / 256;
+  if (!bw) { g.fillStyle = "#eef3ea"; g.beginPath(); g.roundRect(0, 0, 256*s, 256*s, 56*s); g.fill(); }
+  const dia = (dy, col) => { g.fillStyle = col; g.beginPath(); g.moveTo(128*s, (70+dy)*s); g.quadraticCurveTo(230*s, (118+dy)*s, 230*s, (122+dy)*s); g.quadraticCurveTo(128*s, (178+dy)*s, 128*s, (178+dy)*s); g.quadraticCurveTo(26*s, (122+dy)*s, 26*s, (122+dy)*s); g.quadraticCurveTo(26*s, (118+dy)*s, 128*s, (70+dy)*s); g.fill(); };
+  if (bw) { dia(26, "#000"); dia(0, "#000"); }
+  else { dia(30, "#8b5b3b"); dia(16, "#8b5b3b"); dia(10, "#5f9a4f"); dia(0, "#8cc66b"); }
+  const circ = (x, y, r, col) => { g.fillStyle = bw ? "#000" : col; g.beginPath(); g.arc(x*s, y*s, r*s, 0, Math.PI*2); g.fill(); };
+  if (bw) { g.globalCompositeOperation = "source-over"; }
+  circ(98, 100, 26, "#3f7d52"); circ(150, 92, 34, "#6aaa5e"); circ(176, 116, 20, "#a9d05a"); circ(120, 124, 18, "#a9d05a");
+  return c.toDataURL("image/png");
+}
+let trayPng = null;
+function updateTray(){
+  if (!trayOn) return;
+  const t = total(), st = stageOf(wilt());
+  const title = `${fmtL(t)} / ${fmtL(S.goal)}${st >= 2 ? " · 가뭄" : ""}`;
+  const sig = title + S.cup + S.pinned;
+  if (sig === lastTray) return; lastTray = sig;
+  desktop.tray.set({
+    icon: trayPng ||= drawIcon(64, true), title, toolTip: "오늘 마신 물",
+    menu: [
+      { label: `+${S.cup}ml 마셨어요`, click: () => drink(S.cup) },
+      { label: "+150ml", click: () => drink(150) },
+      { label: "+500ml", click: () => drink(500) },
+      { type: "separator" },
+      { label: "위젯 보이기", click: () => desktop.window.show() },
+      { label: "위젯 숨기기", click: () => desktop.window.hide() },
+      { label: "항상 위에 띄우기", type: "checkbox", checked: S.pinned, click: togglePin }
+    ]
+  }).catch(err => { trayOn = false; console.error(err); });
+}
+const winOpts = () => ({ frame: false, transparent: true, alwaysOnTop: S.pinned, dragHeight: 0, hasShadow: false, resizable: true, width: 356, height: 600, minWidth: 300, minHeight: 300 });
+async function applyWindow(){
+  const want = winOpts();
+  try {
+    const cur = await desktop.window.getOptions();
+    if (!Object.keys(want).every(k => cur.applied?.[k] === want[k])) await desktop.window.setOptions(want);
+  } catch (err) { console.error(err); }
+  desktop.window.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true }).catch(() => {});
+}
+function togglePin(){ S.pinned = !S.pinned; store.set(S); $("#pin").setAttribute("aria-pressed", S.pinned); lastTray = ""; applyWindow(); }
+$("#pin").addEventListener("click", togglePin);
+const note = html => { $("#note").innerHTML = html; };
+
+function grant(st){
+  if (st.overlay === "granted") applyWindow();
+  if (st["menu-bar"] === "granted") { trayOn = true; lastTray = ""; updateTray(); }
+  if (st.notifications === "granted") notifOn = true;
+  if (st.shortcuts === "granted") desktop.globalShortcut.register("Alt+Shift+W", () => drink(+S.cup)).catch(console.error);
+}
+async function setupApp(){
+  document.body.classList.add("app");
+  $("#pin").hidden = false; $("#pin").setAttribute("aria-pressed", S.pinned);
+  desktop.app.dock.setIcon(drawIcon(256, false)).catch(console.error);
+  const st = await desktop.permissions.state().catch(() => ({}));
+  grant(st);
+  const need = ["overlay", "menu-bar", "notifications", "shortcuts"].filter(p => st[p] === "prompt");
+  const denied = ["overlay", "menu-bar", "notifications"].filter(p => st[p] === "denied");
+  const names = { overlay: "화면 위 띄우기", "menu-bar": "메뉴바", notifications: "알림" };
+  if (need.length) {
+    note(`메뉴바·화면 위 띄우기·알림을 켜려면 권한이 필요해요. <button class="btn" id="go">켜기</button>`);
+    $("#go").onclick = async () => { const r = await desktop.permissions.request(need).catch(() => ({})); note(""); grant(r); };
+  } else if (denied.length) {
+    note(`${denied.map(p => names[p]).join(", ")} 권한이 꺼져 있어요. <button class="btn" id="mg">권한 설정</button>`);
+    $("#mg").onclick = () => desktop.permissions.manage().then(() => location.reload()).catch(console.error);
+  }
+}
+async function offerInstall(){
+  const s = await desktop?.install?.state().catch(() => "unavailable");
+  if (s === "available" || (s === "installed" && desktop.install.open)) {
+    const open = s === "installed";
+    note(`메뉴바·화면 위 띄우기·알림은 Mac 앱에서 켜져요. <button class="btn" id="ins">${open ? "앱 열기" : "Mac 앱으로 설치"}</button>`);
+    $("#ins").onclick = () => desktop.install[open ? "open" : "request"]().then(r => { if (r === "installed") offerInstall(); }).catch(console.error);
+  } else if (s !== "installed") {
+    note("메뉴바·화면 위 띄우기·알림은 Claude 데스크톱 앱에서 이 페이지를 앱으로 설치하면 켜져요.");
+  }
+}
+
+render(); setInterval(check, 20000);
+window.claude?.use?.("desktop").then(d => { desktop = d; if (d?.window && d?.tray) setupApp(); else offerInstall(); }).catch(console.error);
+}
+</script>
+</body>
+</html>

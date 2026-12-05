@@ -1,0 +1,9 @@
+# drink up forest
+
+업무 중 물 마시기를 챙기는 맥 위젯. 메뉴바와 화면 위에 떠 있는 작은 섬 숲이 물을 마실수록 자라고, 오래 안 마시면 가뭄이 들어 말라 간다.
+
+- `widget/index.html` — 위젯 페이지(Claude 아티팩트, 데스크톱 앱으로 설치). 기록은 브라우저 localStorage `water-widget-v1`.
+- `blender/forest.py` — 숲 프레임 렌더러. `blender -b -P blender/forest.py -- OUTDIR [성장% 가뭄% ...]`. 인자가 없으면 12장(성장 0·33·67·100 × 가뭄 0·50·100)을 `f_{성장}_{가뭄}.png`로 만든다.
+- `blender/animals.py` — 메타볼 도우미(forest.py가 불러 씀). 캐릭터 모델은 지금은 쓰지 않는다.
+- `widget/frames/` — 렌더한 프레임을 WebP로 바꿔 둔다(`f_{성장}_{가뭄}.webp`).
+- `previews/` — 톤 확인용 테스트 렌더.
