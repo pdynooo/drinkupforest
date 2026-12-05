@@ -130,7 +130,7 @@ body.island .isle{display:block}
     <label>스킨</label>
     <div class="seg" id="skins"></div>
     <label for="sGoal">하루 목표</label>
-    <div class="two"><input id="sGoal" type="number" min="1" max="20" step="1"><span>컵</span></div>
+    <div class="two"><input id="sGoal" type="number" min="0.5" max="5" step="0.1"><span>L</span></div>
     <label for="sCup">한 컵</label>
     <div class="two"><input id="sCup" type="number" min="50" max="1000" step="10"><span>ml</span></div>
     <label for="sEvery">알림 간격</label>
@@ -150,10 +150,9 @@ const store = {
   set(v){ try { localStorage.setItem(KEY, JSON.stringify(v)); } catch {} }
 };
 const dayKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
-let S = store.get({ goal: 2000, goalCups: 0, cup: 250, every: 60, from: 10, to: 19, pinned: true, skin: "auto", mode: "island", log: {}, last: 0, warned: 0 });
-if (!S.goalCups) S.goalCups = Math.max(1, Math.round(S.goal / S.cup)) || 8;
-const syncGoal = () => { S.goal = S.goalCups * S.cup; };
-syncGoal();
+let S = store.get({ goal: 2000, cup: 250, every: 60, from: 10, to: 19, pinned: true, skin: "auto", mode: "island", log: {}, last: 0, warned: 0 });
+// 하루 목표는 리터 기준(기본 2L). 기록은 컵 단위
+delete S.goalCups;
 const startedAt = Date.now();
 const todayLog = () => S.log[dayKey()] ||= [];
 const total = (k = dayKey()) => (S.log[k] || []).reduce((a, b) => a + b.ml, 0);
@@ -173,7 +172,7 @@ function drink(ml){
   S.last = Date.now(); S.warned = 0;
   save();
   const h = $(".hero"); h.classList.remove("rain"); void h.offsetWidth; h.classList.add("rain");
-  flash(`+${fmtC(ml)} · ${half(cups(total()))} / ${S.goalCups}컵`);
+  flash(`+${fmtC(ml)} · ${fmtL(total())} / ${fmtL(S.goal)}`);
 }
 let flashT = 0, flashing = false;
 function flash(text){ const p = $("#pill"); flashing = true; p.textContent = text; p.classList.add("show"); clearTimeout(flashT); flashT = setTimeout(() => { flashing = false; p.classList.remove("show"); render(); }, 1600); }
@@ -239,7 +238,7 @@ function message(t, g, w){
   if (!t) return [0, "첫 컵으로 숲에 씨앗을 심어요", ""];
   const h = new Date().getHours() + new Date().getMinutes() / 60, span = Math.max(1, S.to - S.from);
   const expect = clamp((h - S.from) / span);
-  if (t / g + 0.1 < expect) return [0, `지금쯤이면 ${Math.max(1, Math.round(S.goalCups * expect))}컵이었어요`, ""];
+  if (t / g + 0.1 < expect) return [0, `지금쯤이면 ${fmtL(Math.round(g * expect / 50) * 50)}였어요`, ""];
   return [0, `${fmtC(g - t)} 남았어요`, ""];
 }
 function render(){
@@ -247,10 +246,10 @@ function render(){
   const t = total(), g = S.goal, r = clamp(t / g), w = wilt();
   document.body.classList.toggle("island", S.mode === "island");
   const st0 = stageOf(w), pill = $("#pill");
-  if (!flashing) { pill.textContent = st0 >= 2 ? `${STAGES[st0][1]} · ${fmtC(t)}` : `${half(cups(t))} / ${S.goalCups}컵 · ${Math.round(t / g * 100)}%`; pill.classList.toggle("alert", st0 >= 2); }
-  $("#sip").setAttribute("aria-label", `물 한 컵 기록. 오늘 ${half(cups(t))} / ${S.goalCups}컵`);
-  $("#amt").innerHTML = `${half(cups(t))}<small>/ ${S.goalCups}컵</small>`;
-  $("#sub").textContent = `${fmtL(t)} · ${Math.round(t / g * 100)}%`;
+  if (!flashing) { pill.textContent = st0 >= 2 ? `${STAGES[st0][1]} · ${fmtC(t)}` : `${fmtL(t)} / ${fmtL(g)} · ${Math.round(t / g * 100)}%`; pill.classList.toggle("alert", st0 >= 2); }
+  $("#sip").setAttribute("aria-label", `물 한 컵 기록. 오늘 ${fmtL(t)} / ${fmtL(g)}`);
+  $("#amt").innerHTML = `${half(cups(t))}<small>컵</small>`;
+  $("#sub").textContent = `${fmtL(t)} / ${fmtL(g)} · ${Math.round(t / g * 100)}%`;
   $("#bar").style.width = (r * 100) + "%";
   const [, m, cls] = message(t, g, w);
   $("#msg").textContent = m; $("#msg").className = "msg " + cls;
@@ -295,7 +294,7 @@ function check(){
   if (level > (S.warned || 0)) {
     S.warned = level; store.set(S);
     const card = $("#card"); card.classList.remove("nudge"); void card.offsetWidth; card.classList.add("nudge");
-    const body = st >= 2 ? `${STAGES[st][1].replace(/\.$/, "")}. 오늘 ${half(cups(total()))} / ${S.goalCups}컵` : `물 한 컵 마실 시간이에요. 오늘 ${half(cups(total()))} / ${S.goalCups}컵`;
+    const body = st >= 2 ? `${STAGES[st][1].replace(/\.$/, "")}. 오늘 ${fmtL(total())} / ${fmtL(S.goal)}` : `물 한 컵 마실 시간이에요. 오늘 ${fmtL(total())} / ${fmtL(S.goal)}`;
     if (notifOn) desktop.notification.show({ body }).catch(console.error);
     if (desktop?.window) desktop.window.show().catch(() => {});
   }
@@ -317,8 +316,9 @@ $("#skins").addEventListener("click", e => { const b = e.target.closest("[data-s
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", render);
 new MutationObserver(render).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
 $("#gear").addEventListener("click", () => { const s = $("#set"); s.hidden = !s.hidden; $("#gear").setAttribute("aria-expanded", !s.hidden); $("#gear").setAttribute("aria-pressed", !s.hidden); });
-const bind = (id, k) => { const el = $(id); el.value = S[k]; el.addEventListener("change", () => { const v = +el.value; if (isNaN(v) || v < +el.min || v > +el.max) { el.value = S[k]; return; } S[k] = v; syncGoal(); S.warned = 0; save(); }); };
-bind("#sGoal", "goalCups"); bind("#sCup", "cup"); bind("#sEvery", "every"); bind("#sFrom", "from"); bind("#sTo", "to");
+const bind = (id, k) => { const el = $(id); el.value = S[k]; el.addEventListener("change", () => { const v = +el.value; if (isNaN(v) || v < +el.min || v > +el.max) { el.value = S[k]; return; } S[k] = v; S.warned = 0; save(); }); };
+// 목표는 리터로 입력받아 ml로 저장
+{ const el = $("#sGoal"); el.value = S.goal / 1000; el.addEventListener("change", () => { const v = +el.value; if (isNaN(v) || v < .5 || v > 5) { el.value = S.goal / 1000; return; } S.goal = Math.round(v * 1000); S.warned = 0; save(); }); } bind("#sCup", "cup"); bind("#sEvery", "every"); bind("#sFrom", "from"); bind("#sTo", "to");
 
 /* ---------- 데스크톱 앱 ---------- */
 function drawIcon(size, bw){
@@ -351,7 +351,7 @@ let trayPng = null;
 function updateTray(){
   if (!trayOn) return;
   const t = total(), st = stageOf(wilt());
-  const title = `${half(cups(t))} / ${S.goalCups}컵${st >= 2 ? " · 가뭄" : ""}`;
+  const title = `${fmtL(t)} / ${fmtL(S.goal)}${st >= 2 ? " · 가뭄" : ""}`;
   const sig = title + S.cup + S.pinned + S.mode;
   if (sig === lastTray) return; lastTray = sig;
   desktop.tray.set({
