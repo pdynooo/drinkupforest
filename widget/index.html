@@ -27,6 +27,7 @@ body.app .card{width:100%;height:100%;overflow:auto}
 .bar button{app-region:no-drag;-webkit-app-region:no-drag}
 .ttl{font-size:13px;font-weight:600;color:var(--mute);margin-inline-end:auto}
 .ic{background:none;border:0;color:var(--mute);width:32px;height:32px;border-radius:10px;cursor:pointer;display:grid;place-items:center}
+.ic[hidden]{display:none}
 .ic:hover{background:var(--soft);color:var(--ink)}
 .ic[aria-pressed=true]{color:var(--acc)}
 .hero{--heat:0;position:relative;height:236px;overflow:hidden;margin:2px 10px 0;border-radius:18px;background:radial-gradient(120% 90% at 50% 20%,rgba(255,176,72,var(--heat)),transparent 70%)}
@@ -80,6 +81,24 @@ body.app .card{width:100%;height:100%;overflow:auto}
 }
 @keyframes rain{0%{opacity:0;transform:translateY(0)}15%{opacity:.9}100%{opacity:0;transform:translateY(200px)}}
 @keyframes revive{0%{transform:scale(.98,.95)}60%{transform:scale(1.01,1.02)}100%{transform:none}}
+/* 섬만 띄우기: 카드 없이 투명한 창에 섬만 */
+.isle{display:none}
+body.island{padding:0}
+body.island .card{background:transparent;box-shadow:none;width:min(320px,100%);overflow:visible}
+body.island .card>:not(.hero){display:none}
+body.island .hero{height:280px;margin:0;border-radius:0;background:none;overflow:visible}
+body.app.island .hero{height:100%}
+body.island .isle{display:block}
+.sip{position:absolute;left:14%;right:14%;top:16%;bottom:14%;border:0;background:none;border-radius:40%;cursor:pointer;padding:0}
+.grip{position:absolute;inset:0 0 auto 0;height:34px;display:flex;align-items:center;justify-content:center;gap:6px;app-region:drag;-webkit-app-region:drag}
+.grip>*{opacity:0;transition:opacity .2s}
+.hero:hover .grip>*,.hero:focus-within .grip>*{opacity:1}
+.grip .knob{width:36px;height:5px;border-radius:5px;background:rgba(40,44,40,.28)}
+.grip button{position:absolute;right:6px;top:4px;app-region:no-drag;-webkit-app-region:no-drag;width:28px;height:28px;border:0;border-radius:9px;background:rgba(255,255,255,.85);color:#2c3a2e;display:grid;place-items:center;cursor:pointer;box-shadow:0 1px 3px rgba(0,0,0,.15)}
+.pill{position:absolute;left:50%;bottom:6px;transform:translateX(-50%);padding:5px 11px;border-radius:999px;background:rgba(255,255,255,.9);color:#243026;font-size:12px;font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums;box-shadow:0 2px 8px rgba(0,0,0,.12);opacity:0;transition:opacity .25s;pointer-events:none}
+.hero:hover .pill,.pill.show,.pill.alert{opacity:1}
+.pill.alert{color:#9a4a26}
+@media(prefers-color-scheme:dark){.pill,.grip button{background:rgba(28,30,28,.88);color:#eef2ec}.pill.alert{color:#f0a27a}.grip .knob{background:rgba(255,255,255,.35)}}
 @keyframes nudge{25%{transform:translateX(-3px)}75%{transform:translateX(3px)}}
 </style>
 </head>
@@ -90,11 +109,14 @@ body.app .card{width:100%;height:100%;overflow:auto}
     <button class="ic" id="pin" aria-pressed="true" title="항상 위에 띄우기" aria-label="항상 위에 띄우기" hidden>
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5M9 3h6l-1 6 4 4H6l4-4z"/></svg>
     </button>
+    <button class="ic" id="mini" title="섬만 띄우기" aria-label="섬만 띄우기">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"/></svg>
+    </button>
     <button class="ic" id="gear" aria-expanded="false" aria-controls="set" title="설정" aria-label="설정">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg>
     </button>
   </div>
-  <div class="hero" role="img" aria-label="숲"><img id="fa" alt=""><img id="fb" alt=""><div class="drops" aria-hidden="true"><i style="left:12.0%;animation-delay:0.00s"></i><i style="left:16.6%;animation-delay:0.37s"></i><i style="left:21.2%;animation-delay:0.14s"></i><i style="left:25.8%;animation-delay:0.51s"></i><i style="left:30.4%;animation-delay:0.28s"></i><i style="left:35.0%;animation-delay:0.05s"></i><i style="left:39.6%;animation-delay:0.42s"></i><i style="left:44.2%;animation-delay:0.19s"></i><i style="left:48.8%;animation-delay:0.56s"></i><i style="left:53.4%;animation-delay:0.33s"></i><i style="left:58.0%;animation-delay:0.10s"></i><i style="left:62.6%;animation-delay:0.47s"></i><i style="left:67.2%;animation-delay:0.24s"></i><i style="left:71.8%;animation-delay:0.01s"></i><i style="left:76.4%;animation-delay:0.38s"></i><i style="left:81.0%;animation-delay:0.15s"></i><i style="left:85.6%;animation-delay:0.52s"></i></div></div>
+  <div class="hero" role="img" aria-label="숲"><img id="fa" alt=""><img id="fb" alt=""><div class="isle"><button class="sip" id="sip"></button><div class="grip"><span class="knob"></span><button id="full" title="카드로 보기" aria-label="카드로 보기"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg></button></div><p class="pill" id="pill" aria-live="polite"></p></div><div class="drops" aria-hidden="true"><i style="left:12.0%;animation-delay:0.00s"></i><i style="left:16.6%;animation-delay:0.37s"></i><i style="left:21.2%;animation-delay:0.14s"></i><i style="left:25.8%;animation-delay:0.51s"></i><i style="left:30.4%;animation-delay:0.28s"></i><i style="left:35.0%;animation-delay:0.05s"></i><i style="left:39.6%;animation-delay:0.42s"></i><i style="left:44.2%;animation-delay:0.19s"></i><i style="left:48.8%;animation-delay:0.56s"></i><i style="left:53.4%;animation-delay:0.33s"></i><i style="left:58.0%;animation-delay:0.10s"></i><i style="left:62.6%;animation-delay:0.47s"></i><i style="left:67.2%;animation-delay:0.24s"></i><i style="left:71.8%;animation-delay:0.01s"></i><i style="left:76.4%;animation-delay:0.38s"></i><i style="left:81.0%;animation-delay:0.15s"></i><i style="left:85.6%;animation-delay:0.52s"></i></div></div>
   <div class="stat"><div class="amt" id="amt">0<small>ml</small></div><div class="sub" id="sub"></div></div>
   <div class="prog"><i id="bar"></i></div>
   <p class="msg" id="msg"></p>
@@ -125,7 +147,7 @@ const store = {
   set(v){ try { localStorage.setItem(KEY, JSON.stringify(v)); } catch {} }
 };
 const dayKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
-let S = store.get({ goal: 2000, cup: 250, every: 60, from: 10, to: 19, pinned: true, skin: "auto", log: {}, last: 0, warned: 0 });
+let S = store.get({ goal: 2000, cup: 250, every: 60, from: 10, to: 19, pinned: true, skin: "auto", mode: "island", log: {}, last: 0, warned: 0 });
 const startedAt = Date.now();
 const todayLog = () => S.log[dayKey()] ||= [];
 const total = (k = dayKey()) => (S.log[k] || []).reduce((a, b) => a + b.ml, 0);
@@ -141,7 +163,10 @@ function drink(ml){
   S.last = Date.now(); S.warned = 0;
   save();
   const h = $(".hero"); h.classList.remove("rain"); void h.offsetWidth; h.classList.add("rain");
+  flash(`+${ml}ml · ${fmtL(total())} / ${fmtL(S.goal)}`);
 }
+let flashT = 0, flashing = false;
+function flash(text){ const p = $("#pill"); flashing = true; p.textContent = text; p.classList.add("show"); clearTimeout(flashT); flashT = setTimeout(() => { flashing = false; p.classList.remove("show"); render(); }, 1600); }
 $("#undo").addEventListener("click", () => { todayLog().pop(); const l = todayLog(); S.last = l.length ? l[l.length - 1].t : 0; save(); });
 
 /* ---------- 시듦: 업무 시간 안에서 마지막 한 잔 뒤 흐른 시간 ---------- */
@@ -165,7 +190,7 @@ const STAGES = [
 ];
 const stageOf = w => { let s = 0; STAGES.forEach((x, i) => { if (w >= x[0]) s = i; }); return s; };
 
-/* ---------- 숲 그림: 블렌더로 미리 렌더링한 36장(자람 6 × 가뭄 6) ---------- */
+/* ---------- 숲 그림: 블렌더로 미리 렌더링한 12장(자람 4 × 가뭄 3) ---------- */
 let curSrc = "", front = "fa";
 // 렌더링한 단계(퍼센트). 장면을 더 렌더링하면 여기에 값만 더한다
 const GROW = [0, 33, 67, 100], DRYS = [0, 50, 100];
@@ -201,6 +226,10 @@ function message(t, g, w){
 function render(){
   applySkin();
   const t = total(), g = S.goal, r = clamp(t / g), w = wilt();
+  document.body.classList.toggle("island", S.mode === "island");
+  const st0 = stageOf(w), pill = $("#pill");
+  if (!flashing) { pill.textContent = st0 >= 2 ? `${STAGES[st0][1]} · ${fmtL(t)}` : `${fmtL(t)} / ${fmtL(g)} · ${Math.round(t / g * 100)}%`; pill.classList.toggle("alert", st0 >= 2); }
+  $("#sip").setAttribute("aria-label", `물 ${S.cup}ml 기록. 오늘 ${fmtL(t)} / ${fmtL(g)}`);
   $("#amt").innerHTML = t >= 1000 ? `${(t / 1000).toFixed(2).replace(/0$/, "")}<small>L</small>` : `${t}<small>ml</small>`;
   $("#sub").textContent = `목표 ${fmtL(g)} · ${Math.round(t / g * 100)}%`;
   $("#bar").style.width = (r * 100) + "%";
@@ -218,6 +247,10 @@ function render(){
   $("#bars").innerHTML = days.map((d, i) => { const v = total(dayKey(d)); return `<div class="b ${i === 6 ? "today" : ""}" title="${fmtL(v)}"><i class="${v >= g ? "ok" : ""}" style="height:${Math.max(6, v / max * 34)}px"></i><em>${"일월화수목금토"[d.getDay()]}</em></div>`; }).join("");
   renderNext(); updateTray();
 }
+$("#sip").addEventListener("click", () => drink(+S.cup));
+function setMode(m){ S.mode = m; store.set(S); lastTray = ""; render(); if (desktop?.window && document.body.classList.contains("app")) applyWindow(); (m === "island" ? $("#sip") : $("#mini")).focus(); }
+$("#mini").addEventListener("click", () => setMode("island"));
+$("#full").addEventListener("click", () => setMode("card"));
 $("#cups").addEventListener("click", e => { const b = e.target.closest("[data-ml]"); if (b) drink(+b.dataset.ml); });
 
 function nextAt(){
@@ -283,12 +316,26 @@ function drawIcon(size, bw){
   circ(98, 100, 26, "#3f7d52"); circ(150, 92, 34, "#6aaa5e"); circ(176, 116, 20, "#a9d05a"); circ(120, 124, 18, "#a9d05a");
   return c.toDataURL("image/png");
 }
+// 독 아이콘: 다 자란 숲 렌더를 둥근 사각형 위에 얹는다
+function dockIcon(){
+  return new Promise((ok, no) => {
+    const im = new Image(); im.onerror = () => ok(drawIcon(256, false));
+    im.onload = () => {
+      const c = document.createElement("canvas"); c.width = c.height = 512; const g = c.getContext("2d");
+      const bg = g.createLinearGradient(0, 0, 0, 512); bg.addColorStop(0, "#eaf4f7"); bg.addColorStop(1, "#d7e9de");
+      g.fillStyle = bg; g.beginPath(); g.roundRect(40, 40, 432, 432, 96); g.fill();
+      const w = 440, h = w * im.height / im.width; g.drawImage(im, 256 - w / 2, 270 - h / 2, w, h);
+      ok(c.toDataURL("image/png"));
+    };
+    im.src = frameSrc(100, 0);
+  });
+}
 let trayPng = null;
 function updateTray(){
   if (!trayOn) return;
   const t = total(), st = stageOf(wilt());
   const title = `${fmtL(t)} / ${fmtL(S.goal)}${st >= 2 ? " · 가뭄" : ""}`;
-  const sig = title + S.cup + S.pinned;
+  const sig = title + S.cup + S.pinned + S.mode;
   if (sig === lastTray) return; lastTray = sig;
   desktop.tray.set({
     icon: trayPng ||= drawIcon(64, true), title, toolTip: "오늘 마신 물",
@@ -299,11 +346,14 @@ function updateTray(){
       { type: "separator" },
       { label: "위젯 보이기", click: () => desktop.window.show() },
       { label: "위젯 숨기기", click: () => desktop.window.hide() },
+      { label: "섬만 띄우기", type: "checkbox", checked: S.mode === "island", click: () => setMode(S.mode === "island" ? "card" : "island") },
       { label: "항상 위에 띄우기", type: "checkbox", checked: S.pinned, click: togglePin }
     ]
   }).catch(err => { trayOn = false; console.error(err); });
 }
-const winOpts = () => ({ frame: false, transparent: true, alwaysOnTop: S.pinned, dragHeight: 0, hasShadow: false, resizable: true, width: 356, height: 600, minWidth: 300, minHeight: 300 });
+const winOpts = () => S.mode === "island"
+  ? { frame: false, transparent: true, alwaysOnTop: S.pinned, dragHeight: 0, hasShadow: false, resizable: true, width: 300, height: 260, minWidth: 180, minHeight: 160 }
+  : { frame: false, transparent: true, alwaysOnTop: S.pinned, dragHeight: 0, hasShadow: false, resizable: true, width: 356, height: 600, minWidth: 300, minHeight: 300 };
 async function applyWindow(){
   const want = winOpts();
   try {
@@ -325,7 +375,7 @@ function grant(st){
 async function setupApp(){
   document.body.classList.add("app");
   $("#pin").hidden = false; $("#pin").setAttribute("aria-pressed", S.pinned);
-  desktop.app.dock.setIcon(drawIcon(256, false)).catch(console.error);
+  dockIcon().then(u => desktop.app.dock.setIcon(u)).catch(console.error);
   const st = await desktop.permissions.state().catch(() => ({}));
   grant(st);
   const need = ["overlay", "menu-bar", "notifications", "shortcuts"].filter(p => st[p] === "prompt");

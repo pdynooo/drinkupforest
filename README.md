@@ -5,5 +5,6 @@
 - `widget/index.html` — 위젯 페이지(Claude 아티팩트, 데스크톱 앱으로 설치). 기록은 브라우저 localStorage `water-widget-v1`.
 - `blender/forest.py` — 숲 프레임 렌더러. `blender -b -P blender/forest.py -- OUTDIR [성장% 가뭄% ...]`. 인자가 없으면 12장(성장 0·33·67·100 × 가뭄 0·50·100)을 `f_{성장}_{가뭄}.png`로 만든다.
 - `blender/animals.py` — 메타볼 도우미(forest.py가 불러 씀). 캐릭터 모델은 지금은 쓰지 않는다.
-- `widget/frames/` — 렌더한 프레임을 WebP로 바꿔 둔다(`f_{성장}_{가뭄}.webp`).
+- `blender/towebp.py` — 렌더 PNG를 `widget/frames/f_{성장}_{가뭄}.webp`로 바꾼다. `python3 blender/towebp.py OUTDIR widget/frames`
+- 위젯은 「섬만 띄우기」(기본)와 카드 두 모드. 섬을 누르면 기본 컵만큼 기록, 마우스를 올리면 오늘 마신 양.
 - `previews/` — 톤 확인용 테스트 렌더.
