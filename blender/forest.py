@@ -277,7 +277,11 @@ if LAYOUT == "left":
     def _near_water(u, v):
         d = min(math.hypot(u - a, v - b) for a, b in STREAM)
         return d < .13 or math.hypot(u - POND_UV[0], v - POND_UV[1]) < .26 or (u < .32 and .34 < v < .8)
-    ITEMS = [it for it in ITEMS if not _near_water(it[0], it[1])]
+    # 큰 나무 · 덤불은 서로 붙지 않게 간격을 두고 오른쪽 뒤에 따로 놓는다
+    BIG = [(.62, .20, "tree", "mid", .78, 3), (.88, .46, "tree", "deep", .72, 5), (.38, .10, "pine", "deep", .85, 4),
+           (.86, .12, "pine", "mid", .8, 6), (.44, .38, "pine", "deep", .7, 7), (.30, .28, "bush", "lime", .85, 2)]
+    ITEMS = [it for it in ITEMS if not _near_water(it[0], it[1]) and it[2] not in ("tree", "pine", "bush")
+             and min(math.hypot(it[0] - b[0], it[1] - b[1]) for b in BIG) > .12] + BIG
     BLOOM = [(u, v) for u, v in BLOOM if not _near_water(u, v)] + [(.40, .66), (.56, .92), (.86, .86), (.30, .92), (.94, .50), (.62, .64)]
 POND_C = XY(*POND_UV)
 BLOBS = [(0, 0, .58, .46), (-.05, -.36, .36, .34), (.1, .38, .32, .28)]   # (앞, 가로, 앞반지름, 가로반지름)
