@@ -55,15 +55,23 @@ bpy.ops.wm.read_factory_settings(use_empty=True)
 sc = bpy.context.scene
 sc.render.engine = "CYCLES"
 sc.cycles.device = "CPU"
-sc.cycles.samples = 320
+# 빠른 렌더: 디노이저(OIDN)가 있는 Blender(pip bpy 5.x)면 샘플을 크게 줄이고 노이즈는 디노이저가 지운다
+SPP = int(os.environ.get("SPP", "320")); DENOISE = os.environ.get("DENOISE", "0") == "1"
+sc.cycles.samples = SPP
 sc.cycles.use_adaptive_sampling = True
-sc.cycles.adaptive_threshold = 0.008
-sc.cycles.use_denoising = False
+sc.cycles.adaptive_threshold = 0.008 if not DENOISE else 0.03
+sc.cycles.use_denoising = DENOISE
+if DENOISE:
+    sc.cycles.denoiser = "OPENIMAGEDENOISE"
+    try: sc.cycles.denoising_input_passes = "RGB_ALBEDO_NORMAL"
+    except Exception: pass
+sc.render.use_persistent_data = True
 pass
 pass
 sc.cycles.max_bounces = 6
 sc.render.film_transparent = True
-sc.render.resolution_x, sc.render.resolution_y = 960, 768
+RES = int(os.environ.get("RES", "960"))
+sc.render.resolution_x, sc.render.resolution_y = RES, RES * 4 // 5
 sc.render.image_settings.file_format = "PNG"
 sc.render.image_settings.color_mode = "RGBA"
 sc.view_settings.view_transform = "AgX"
