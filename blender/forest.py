@@ -421,6 +421,7 @@ ROCKS = [(.06, .26, .27, 1.1, 0), (.26, .06, .27, 1.1, 0), (.07, .25, .18, .45, 
          (.07, .07, .3, .78, 0), (.38, .04, .2, .52, 0), (.04, .40, .2, .48, 0), (.48, .02, .15, .32, 0), (.02, .52, .15, .3, 0),
          (.31, .17, .11, .16, 0), (.17, .31, .11, .15, 0)]
 GAP, LEDGE = (.12, .12), .74
+EDGE_FALL = False   # 섬 옆면으로 흘러내리는 폭포는 넣지 않는다(2026-12-06)
 if LAYOUT == "left":
     ROCKS = [(.02, .65, .27, 1.1, 0), (.22, .45, .27, 1.1, 0), (.03, .64, .18, .45, .9), (.21, .46, .18, .45, .9),
              (.05, .50, .3, .78, 0), (.03, .30, .2, .52, 0), (.03, .84, .2, .46, 0), (.05, .18, .15, .32, 0), (.02, .96, .14, .28, 0),
@@ -582,7 +583,7 @@ def scene_state(r, w):
     sp, op = catmull(STREAM), catmull(OUTFLOW, 6)
     ch = []
     if flow: ch.append((sp, .07 + .06 * flow, .55))
-    if st >= 8: ch.append((op, .14, .5))
+    if st >= 8 and EDGE_FALL: ch.append((op, .14, .5))
     paint_mask(pscale, ch)
     grass.material_slots[0].material = grass_mat(ramp(w, ["#8db05a", "#aab05a", "#c4a35e", "#c9ae86"]), ramp(w, ["#5b7440", "#76703e", "#8f7652", "#a88d68"]))
     soil.material_slots[0].material = mat(ramp(w, ["#8a5530", "#9a6a42", "#a88258"]), rough=.55, coat=.3)
@@ -612,7 +613,7 @@ def scene_state(r, w):
     if st >= 7 and w < .4:
         big = 1 if st >= 8 else .5
         cascade(big, zt, w)
-    if st >= 8:
+    if st >= 8 and EDGE_FALL:
         if wr > .3: water_chain(op, .12 * wr, zt + .01, band, inner)
         if w < .4: edge_fall(zt, w)
     # 연잎 · 부들
