@@ -10,6 +10,10 @@ os.makedirs(OUT, exist_ok=True)
 
 clamp = lambda v, a=0, b=1: max(a, min(b, v))
 def hx(h): return [int(h[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+SAT = 1.1   # 전체 채도 보정(1 = 그대로)
+def sat(h):
+    c = hx(h); l = .3 * c[0] + .59 * c[1] + .11 * c[2]
+    return [clamp(l + (v - l) * SAT) for v in c]
 def tohex(c): return "#" + "".join("%02x" % round(clamp(v) * 255) for v in c)
 def mix(a, b, t):
     A, B = hx(a), hx(b); t = clamp(t)
@@ -78,7 +82,7 @@ def mat(c, rough=.36, coat=.55, sss=.0):
     if k in MATS: return MATS[k]
     m = bpy.data.materials.new("m%d" % len(MATS)); m.use_nodes = True
     b = m.node_tree.nodes["Principled BSDF"]
-    b.inputs["Base Color"].default_value = (*[v ** 2.2 for v in hx(c)], 1)
+    b.inputs["Base Color"].default_value = (*[v ** 2.2 for v in sat(c)], 1)
     b.inputs["Roughness"].default_value = rough
     for nm in ("Coat Weight", "Clearcoat"):
         if nm in b.inputs: b.inputs[nm].default_value = coat; break
@@ -280,8 +284,8 @@ def grass_mat(c, mud):
     # 위치 Z를 -0.16~0 범위로 쓰기 위해 Map Range
     mr = nt.nodes.new("ShaderNodeMapRange"); mr.inputs["From Min"].default_value = -.13; mr.inputs["From Max"].default_value = -.04
     nt.links.new(sep.outputs["Z"], mr.inputs["Value"]); nt.links.new(mr.outputs["Result"], rp.inputs[0])
-    rp.color_ramp.elements[0].color = (*[v ** 2.2 for v in hx(mud)], 1)
-    rp.color_ramp.elements[1].color = (*[v ** 2.2 for v in hx(c)], 1)
+    rp.color_ramp.elements[0].color = (*[v ** 2.2 for v in sat(mud)], 1)
+    rp.color_ramp.elements[1].color = (*[v ** 2.2 for v in sat(c)], 1)
     nt.links.new(rp.outputs["Color"], b.inputs["Base Color"])
     GMATS[k] = m; return m
 
