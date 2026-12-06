@@ -51,7 +51,7 @@ case "$cmd" in
     git pull --ff-only origin main
     [ "$(cat macos/VERSION)" = "$ver" ] || die "main 의 macos/VERSION 이 $ver 가 아니에요. release/hotfix PR이 머지됐는지 봐 주세요"
     git tag -a "v$ver" -m "Drink Up Forest $ver"
-    git push origin "v$ver" || die "태그를 올리지 못했어요. 이 환경에서 태그 push 가 막혔다면 Actions → release → Run workflow 에서 version=$ver 로 실행해 주세요(태그 · 배포 · develop 합치기를 워크플로가 해요)"
+    git push origin "v$ver" || { git tag -d "v$ver" >/dev/null; die "태그를 올리지 못했어요. 이 환경에서 태그 push 가 막혔다면 Actions → release → Run workflow 에서 version=$ver 로 실행해 주세요(태그 · 배포 · develop 합치기를 워크플로가 해요)"; }
     git checkout develop
     git pull --ff-only origin develop
     git merge --no-ff main -m "chore: $ver 릴리스를 develop 에 합침" || die "main → develop 병합에서 충돌이 났어요. 충돌을 풀고 커밋한 뒤 push 해 주세요"
