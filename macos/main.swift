@@ -159,8 +159,17 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRepl
   func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { load() }
   // 점검용: 환경 변수 DUFA_SMOKE_JS가 있으면 페이지가 뜬 뒤 실행한다(빌드 점검에서 카드 창을 띄워 볼 때)
   func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-    if let js = ProcessInfo.processInfo.environment["DUFA_SMOKE_JS"] {
+    let env = ProcessInfo.processInfo.environment
+    if let js = env["DUFA_SMOKE_JS"] {
       DispatchQueue.main.asyncAfter(deadline: .now() + 1) { webView.evaluateJavaScript(js, completionHandler: nil) }
+      DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
+        if let o = env["DUFA_SMOKE_ORIGIN"]?.split(separator: ",").compactMap({ Double($0) }), o.count == 2 {
+          self.win.setFrameOrigin(NSPoint(x: o[0], y: o[1]))
+        }
+        webView.evaluateJavaScript("document.body.className + ' | ' + getComputedStyle(document.querySelector('.card')).backgroundColor") { r, e in
+          print("SMOKE:", r ?? "nil", e.map { "\($0)" } ?? "", "liquid:", self.liquid != nil, "blur:", !self.glass.isHidden); fflush(stdout)
+        }
+      }
     }
   }
 

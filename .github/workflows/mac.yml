@@ -27,7 +27,7 @@ jobs:
           # 카드 창(유리 배경): 알록달록한 그림을 뒤에 띄우고 카드로 펼쳐 찍는다
           pkill -x DrinkUpForest || true; sleep 1
           open -a Preview macos/test/wall.png; sleep 4
-          DUFA_SMOKE_JS='document.querySelector("#full").click(); setTimeout(()=>document.title=document.body.className,500)' "$APP" > smoke2.log 2>&1 &
+          DUFA_SMOKE_ORIGIN=300,150 DUFA_SMOKE_JS='document.querySelector("#full").click(); setTimeout(()=>document.title=document.body.className,500)' "$APP" > smoke2.log 2>&1 &
           sleep 15
           screencapture -x card.png || true
           cat smoke2.log
