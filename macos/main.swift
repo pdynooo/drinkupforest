@@ -1,0 +1,418 @@
+// Drink Up Forest — 위젯 페이지를 투명한 창에 띄우고 메뉴바 · 단축키 · 알림을 붙인다.
+// Mac에 들어 있는 WebKit을 써서 앱이 가볍다. 위젯 화면은 GitHub main에서 받아 자동으로 바뀐다.
+import AppKit
+import WebKit
+import Carbon.HIToolbox
+import CryptoKit
+import UserNotifications
+
+let REPO = "pdynooo/drinkupforest"
+let DOWNLOAD = URL(string: "https://github.com/\(REPO)/actions/workflows/mac.yml")!
+let SCHEME = "dufa"
+let appVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
+
+// MARK: - 경로 · 상태
+
+let support: URL = {
+  let u = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Drink Up Forest")
+  try? FileManager.default.createDirectory(at: u, withIntermediateDirectories: true)
+  return u
+}()
+let cacheDir = support.appendingPathComponent("web")
+let statePath = support.appendingPathComponent("web-state.json")
+let bundledWeb = Bundle.main.resourceURL!.appendingPathComponent("web")
+
+func webState() -> [String: Any] {
+  guard let d = try? Data(contentsOf: statePath), let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any] else { return [:] }
+  return o
+}
+func older(_ a: String, _ b: String) -> Bool {
+  let x = a.split(separator: ".").map { Int($0) ?? 0 }, y = b.split(separator: ".").map { Int($0) ?? 0 }
+  for i in 0..<3 {
+    let p = i < x.count ? x[i] : 0, q = i < y.count ? y[i] : 0
+    if p != q { return p < q }
+  }
+  return false
+}
+func webDir() -> URL {
+  let st = webState()
+  if st["commit"] is String, FileManager.default.fileExists(atPath: cacheDir.appendingPathComponent("index.html").path),
+     !older(appVersion, st["minApp"] as? String ?? "0") { return cacheDir }
+  return bundledWeb
+}
+
+// MARK: - dufa://app/… 를 지금 쓰는 화면 폴더에서 읽어 준다 (주소가 늘 같아 기록이 유지된다)
+
+final class SchemeHandler: NSObject, WKURLSchemeHandler {
+  func webView(_ webView: WKWebView, start task: WKURLSchemeTask) {
+    guard let url = task.request.url else { return }
+    var rel = url.path.removingPercentEncoding ?? url.path
+    if rel.hasPrefix("/") { rel.removeFirst() }
+    if rel.isEmpty { rel = "index.html" }
+    let base = webDir().standardizedFileURL
+    let file = base.appendingPathComponent(rel).standardizedFileURL
+    guard file.path.hasPrefix(base.path), let data = try? Data(contentsOf: file) else {
+      task.didFailWithError(NSError(domain: NSURLErrorDomain, code: NSURLErrorFileDoesNotExist)); return
+    }
+    let types = ["html": "text/html", "js": "text/javascript", "css": "text/css", "json": "application/json",
+                 "webp": "image/webp", "png": "image/png", "jpg": "image/jpeg", "svg": "image/svg+xml"]
+    let mime = types[file.pathExtension.lowercased()] ?? "application/octet-stream"
+    let res = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1",
+                              headerFields: ["Content-Type": mime, "Content-Length": "\(data.count)", "Cache-Control": "no-store"])!
+    task.didReceive(res); task.didReceive(data); task.didFinish()
+  }
+  func webView(_ webView: WKWebView, stop task: WKURLSchemeTask) {}
+}
+
+// MARK: - 창
+
+final class Panel: NSWindow {
+  override var canBecomeKey: Bool { true }
+  override var canBecomeMain: Bool { true }
+}
+final class WebView: WKWebView {
+  var dragOver = false
+  override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+  override func mouseDown(with event: NSEvent) {
+    if dragOver, let w = window { w.performDrag(with: event) } else { super.mouseDown(with: event) }
+  }
+}
+
+// MARK: - 앱
+
+final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithReply, WKNavigationDelegate, UNUserNotificationCenterDelegate {
+  var win: Panel!
+  var web: WebView!
+  var tray: NSStatusItem?
+  var lastMenu: [[String: Any]] = []
+  var applied: [String: Any] = ["frame": false, "transparent": true, "alwaysOnTop": true, "hasShadow": false,
+                                "resizable": false, "width": 84, "height": 72, "minWidth": 60, "minHeight": 50]
+  var hotKeys: [UInt32: String] = [:]
+  var hotKeyRefs: [EventHotKeyRef] = []
+  var checking = false, newApp: String? = nil, toldApp: String? = nil
+
+  func applicationDidFinishLaunching(_ n: Notification) {
+    let cfg = WKWebViewConfiguration()
+    cfg.setURLSchemeHandler(SchemeHandler(), forURLScheme: SCHEME)
+    let uc = WKUserContentController()
+    if let u = Bundle.main.url(forResource: "bridge", withExtension: "js"), let js = try? String(contentsOf: u) {
+      uc.addUserScript(WKUserScript(source: js, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+    }
+    uc.addScriptMessageHandler(self, contentWorld: .page, name: "bridge")
+    cfg.userContentController = uc
+
+    let area = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1280, height: 800)
+    let w = CGFloat(applied["width"] as! Int), h = CGFloat(applied["height"] as! Int)
+    win = Panel(contentRect: NSRect(x: area.maxX - w - 24, y: area.minY + 24, width: w, height: h),
+                styleMask: [.borderless, .fullSizeContentView], backing: .buffered, defer: false)
+    win.isOpaque = false
+    win.backgroundColor = .clear
+    win.hasShadow = false
+    win.level = .floating
+    win.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+    win.isReleasedWhenClosed = false
+    win.contentMinSize = NSSize(width: 60, height: 50)
+
+    web = WebView(frame: NSRect(x: 0, y: 0, width: w, height: h), configuration: cfg)
+    web.autoresizingMask = [.width, .height]
+    web.setValue(false, forKey: "drawsBackground")
+    if #available(macOS 12.0, *) { web.underPageBackgroundColor = .clear }
+    web.navigationDelegate = self
+    win.contentView = web
+    load()
+    win.orderFrontRegardless()
+
+    let un = UNUserNotificationCenter.current()
+    un.delegate = self
+    un.requestAuthorization(options: [.alert, .sound]) { _, _ in }
+    installHotKeyHandler()
+
+    DispatchQueue.main.asyncAfter(deadline: .now() + 5) { self.checkUpdate(manual: false) }
+    Timer.scheduledTimer(withTimeInterval: 30 * 60, repeats: true) { _ in self.checkUpdate(manual: false) }
+  }
+
+  func load() { web.load(URLRequest(url: URL(string: "\(SCHEME)://app/index.html")!)) }
+
+  func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+    win.orderFrontRegardless(); return true
+  }
+  func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+
+  func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+    // 페이지 안의 바깥 링크는 브라우저로 연다
+    if let u = action.request.url, ["http", "https"].contains(u.scheme ?? "") { NSWorkspace.shared.open(u); decisionHandler(.cancel); return }
+    decisionHandler(.allow)
+  }
+  func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { load() }
+
+  func callback(_ id: String) {
+    web.evaluateJavaScript("window.__dufaCallback && window.__dufaCallback(\(jsString(id)))", completionHandler: nil)
+  }
+  func jsString(_ s: String) -> String {
+    let d = try! JSONSerialization.data(withJSONObject: [s]); let a = String(data: d, encoding: .utf8)!
+    return String(a.dropFirst().dropLast())
+  }
+
+  // MARK: 페이지 → 앱
+
+  func userContentController(_ uc: WKUserContentController, didReceive message: WKScriptMessage,
+                             replyHandler: @escaping (Any?, String?) -> Void) {
+    guard let body = message.body as? [String: Any], let name = body["name"] as? String else { replyHandler(nil, "bad message"); return }
+    let args = body["args"] as? [Any] ?? []
+    let o = args.first as? [String: Any] ?? [:]
+    switch name {
+    case "tray:set": traySet(o); replyHandler(nil, nil)
+    case "tray:remove": if let t = tray { NSStatusBar.system.removeStatusItem(t); tray = nil }; replyHandler(nil, nil)
+    case "win:show": win.orderFrontRegardless(); replyHandler(nil, nil)
+    case "win:hide": win.orderOut(nil); replyHandler(nil, nil)
+    case "win:getOptions": replyHandler(["applied": applied], nil)
+    case "win:setOptions": setOptions(o); replyHandler(nil, nil)
+    case "win:allWorkspaces":
+      let on = args.first as? Bool ?? true
+      win.collectionBehavior = on ? [.canJoinAllSpaces, .fullScreenAuxiliary] : [.managed]
+      replyHandler(nil, nil)
+    case "drag:over": web.dragOver = args.first as? Bool ?? false; replyHandler(nil, nil)
+    case "notify": notify(title: o["title"] as? String ?? "물 마실 시간", body: o["body"] as? String ?? ""); replyHandler(nil, nil)
+    case "shortcut":
+      let ok = registerHotKey(args.first as? String ?? "", id: args.count > 1 ? args[1] as? String ?? "" : "")
+      replyHandler(ok, nil)
+    case "dock:icon":
+      if let s = args.first as? String, let img = imageFrom(dataURL: s) { NSApp.applicationIconImage = img }
+      replyHandler(nil, nil)
+    default: replyHandler(nil, "unknown: \(name)")
+    }
+  }
+
+  func num(_ v: Any?) -> CGFloat? { (v as? NSNumber).map { CGFloat($0.doubleValue) } }
+
+  func setOptions(_ o: [String: Any]) {
+    if let v = o["alwaysOnTop"] as? Bool { win.level = v ? .floating : .normal; applied["alwaysOnTop"] = v }
+    if let v = o["resizable"] as? Bool {
+      if v { win.styleMask.insert(.resizable) } else { win.styleMask.remove(.resizable) }
+      applied["resizable"] = v
+    }
+    if let v = o["hasShadow"] as? Bool { win.hasShadow = v; applied["hasShadow"] = v }
+    if let mw = num(o["minWidth"]), let mh = num(o["minHeight"]) {
+      win.contentMinSize = NSSize(width: mw, height: mh); applied["minWidth"] = o["minWidth"]; applied["minHeight"] = o["minHeight"]
+    }
+    if let w = num(o["width"]), let h = num(o["height"]) {
+      let f = win.frame   // 오른쪽 아래 모서리를 기준으로 크기를 바꾼다 (AppKit은 아래쪽이 y 원점)
+      if f.width != w || f.height != h { win.setFrame(NSRect(x: f.maxX - w, y: f.minY, width: w, height: h), display: true, animate: true) }
+      applied["width"] = o["width"]; applied["height"] = o["height"]
+    }
+    for k in ["frame", "transparent", "dragHeight"] { if let v = o[k] { applied[k] = v } }
+  }
+
+  // MARK: 메뉴바
+
+  func imageFrom(dataURL: String) -> NSImage? {
+    guard let comma = dataURL.firstIndex(of: ","), let d = Data(base64Encoded: String(dataURL[dataURL.index(after: comma)...])) else { return nil }
+    return NSImage(data: d)
+  }
+
+  func traySet(_ o: [String: Any]) {
+    if tray == nil { tray = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength) }
+    guard let b = tray?.button else { return }
+    if let s = o["icon"] as? String, let img = imageFrom(dataURL: s) {
+      img.size = NSSize(width: 18, height: 18); img.isTemplate = true
+      b.image = img; b.imagePosition = .imageLeft
+    }
+    if let t = o["title"] as? String { b.title = " " + t }
+    if let t = o["toolTip"] as? String { b.toolTip = t }
+    if let m = o["menu"] as? [[String: Any]] { lastMenu = m }
+    buildMenu()
+  }
+
+  func buildMenu() {
+    guard let tray = tray else { return }
+    let menu = NSMenu()
+    for m in lastMenu {
+      if m["type"] as? String == "separator" { menu.addItem(.separator()); continue }
+      let it = NSMenuItem(title: m["label"] as? String ?? "", action: nil, keyEquivalent: "")
+      if let cb = m["cb"] as? String { it.target = self; it.action = #selector(menuClick(_:)); it.representedObject = cb }
+      if m["type"] as? String == "checkbox" { it.state = (m["checked"] as? Bool ?? false) ? .on : .off }
+      if m["enabled"] as? Bool == false { it.isEnabled = false }
+      menu.addItem(it)
+    }
+    menu.addItem(.separator())
+    if let v = newApp { menu.addItem(item("새 앱 버전 받기 (\(v))", #selector(openDownload))) }
+    let chk = item(checking ? "업데이트 확인 중…" : "업데이트 확인", #selector(manualCheck))
+    chk.isEnabled = !checking
+    menu.addItem(chk)
+    let c = (webState()["commit"] as? String).map { " · " + String($0.prefix(7)) } ?? ""
+    let ver = NSMenuItem(title: "버전 \(appVersion)\(c)", action: nil, keyEquivalent: ""); ver.isEnabled = false
+    menu.addItem(ver)
+    menu.addItem(.separator())
+    menu.addItem(item("종료", #selector(quit)))
+    menu.autoenablesItems = false
+    tray.menu = menu
+  }
+  func item(_ t: String, _ s: Selector) -> NSMenuItem { let i = NSMenuItem(title: t, action: s, keyEquivalent: ""); i.target = self; return i }
+  @objc func menuClick(_ i: NSMenuItem) { if let cb = i.representedObject as? String { callback(cb) } }
+  @objc func openDownload() { NSWorkspace.shared.open(DOWNLOAD) }
+  @objc func manualCheck() { checkUpdate(manual: true) }
+  @objc func quit() { NSApp.terminate(nil) }
+
+  // MARK: 알림
+
+  func notify(title: String, body: String, url: URL? = nil, silent: Bool = false) {
+    let c = UNMutableNotificationContent()
+    c.title = title; c.body = body
+    if !silent { c.sound = .default }
+    if let u = url { c.userInfo = ["url": u.absoluteString] }
+    UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: UUID().uuidString, content: c, trigger: nil))
+  }
+  func userNotificationCenter(_ c: UNUserNotificationCenter, willPresent n: UNNotification,
+                              withCompletionHandler done: @escaping (UNNotificationPresentationOptions) -> Void) {
+    if #available(macOS 11.0, *) { done([.banner, .sound]) } else { done([.alert, .sound]) }
+  }
+  func userNotificationCenter(_ c: UNUserNotificationCenter, didReceive r: UNNotificationResponse, withCompletionHandler done: @escaping () -> Void) {
+    if let s = r.notification.request.content.userInfo["url"] as? String, let u = URL(string: s) { NSWorkspace.shared.open(u) }
+    else { win.orderFrontRegardless() }
+    done()
+  }
+
+  // MARK: 단축키 (Carbon 핫키: 손쉬운 사용 권한 없이 동작)
+
+  func installHotKeyHandler() {
+    var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
+    InstallEventHandler(GetApplicationEventTarget(), { _, ev, ctx in
+      var hk = EventHotKeyID()
+      GetEventParameter(ev, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID), nil,
+                        MemoryLayout<EventHotKeyID>.size, nil, &hk)
+      let me = Unmanaged<App>.fromOpaque(ctx!).takeUnretainedValue()
+      if let cb = me.hotKeys[hk.id] { DispatchQueue.main.async { me.callback(cb) } }
+      return noErr
+    }, 1, &spec, Unmanaged.passUnretained(self).toOpaque(), nil)
+  }
+
+  func registerHotKey(_ acc: String, id: String) -> Bool {
+    let keys: [String: Int] = ["A": kVK_ANSI_A, "B": kVK_ANSI_B, "C": kVK_ANSI_C, "D": kVK_ANSI_D, "E": kVK_ANSI_E, "F": kVK_ANSI_F,
+      "G": kVK_ANSI_G, "H": kVK_ANSI_H, "I": kVK_ANSI_I, "J": kVK_ANSI_J, "K": kVK_ANSI_K, "L": kVK_ANSI_L, "M": kVK_ANSI_M,
+      "N": kVK_ANSI_N, "O": kVK_ANSI_O, "P": kVK_ANSI_P, "Q": kVK_ANSI_Q, "R": kVK_ANSI_R, "S": kVK_ANSI_S, "T": kVK_ANSI_T,
+      "U": kVK_ANSI_U, "V": kVK_ANSI_V, "W": kVK_ANSI_W, "X": kVK_ANSI_X, "Y": kVK_ANSI_Y, "Z": kVK_ANSI_Z,
+      "0": kVK_ANSI_0, "1": kVK_ANSI_1, "2": kVK_ANSI_2, "3": kVK_ANSI_3, "4": kVK_ANSI_4,
+      "5": kVK_ANSI_5, "6": kVK_ANSI_6, "7": kVK_ANSI_7, "8": kVK_ANSI_8, "9": kVK_ANSI_9]
+    var mods: UInt32 = 0, code: Int? = nil
+    for p in acc.split(separator: "+").map({ $0.trimmingCharacters(in: .whitespaces).uppercased() }) {
+      switch p {
+      case "ALT", "OPTION": mods |= UInt32(optionKey)
+      case "SHIFT": mods |= UInt32(shiftKey)
+      case "CMD", "COMMAND", "CMDORCTRL", "COMMANDORCONTROL", "SUPER", "META": mods |= UInt32(cmdKey)
+      case "CTRL", "CONTROL": mods |= UInt32(controlKey)
+      default: code = keys[p]
+      }
+    }
+    guard let k = code else { return false }
+    let hid = UInt32(hotKeys.count + 1)
+    var ref: EventHotKeyRef?
+    let st = RegisterEventHotKey(UInt32(k), mods, EventHotKeyID(signature: OSType(0x44554641), id: hid), GetApplicationEventTarget(), 0, &ref)
+    guard st == noErr, let r = ref else { return false }
+    hotKeys[hid] = id; hotKeyRefs.append(r)
+    return true
+  }
+
+  // MARK: 화면 자동 업데이트
+  // 위젯 화면(widget/)을 GitHub main에서 받아 support/web에 둔다. 받은 게 없으면 앱 안에 넣은 화면을 쓴다.
+  // widget/app.json의 minApp보다 앱이 낮으면 화면을 받지 않는다.
+
+  func get(_ url: String, json: Bool = false) async throws -> Data {
+    var r = URLRequest(url: URL(string: url)!)
+    r.cachePolicy = .reloadIgnoringLocalCacheData
+    r.setValue("DrinkUpForest", forHTTPHeaderField: "User-Agent")
+    if json { r.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept") }
+    let (d, res) = try await URLSession.shared.data(for: r)
+    guard let h = res as? HTTPURLResponse, h.statusCode == 200 else { throw NSError(domain: "get", code: (res as? HTTPURLResponse)?.statusCode ?? -1) }
+    return d
+  }
+  func gitSha(_ d: Data) -> String {
+    var h = Insecure.SHA1()
+    h.update(data: Data("blob \(d.count)\0".utf8)); h.update(data: d)
+    return h.finalize().map { String(format: "%02x", $0) }.joined()
+  }
+  func listFiles(_ dir: URL) -> [String: URL] {
+    var out: [String: URL] = [:]
+    let base = dir.standardizedFileURL.path
+    guard let en = FileManager.default.enumerator(at: dir, includingPropertiesForKeys: [.isDirectoryKey]) else { return out }
+    for case let u as URL in en where (try? u.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) != true {
+      let p = u.standardizedFileURL.path
+      out[String(p.dropFirst(base.count + 1))] = u
+    }
+    return out
+  }
+
+  func checkUpdate(manual: Bool) {
+    if checking { return }
+    checking = true; buildMenu()
+    Task {
+      var msg = "최신 화면이에요", reload = false
+      do {
+        let c = try JSONSerialization.jsonObject(with: try await get("https://api.github.com/repos/\(REPO)/commits/main", json: true)) as! [String: Any]
+        let sha = c["sha"] as! String
+        let treeSha = ((c["commit"] as! [String: Any])["tree"] as! [String: Any])["sha"] as! String
+        let raw = { (f: String) in "https://raw.githubusercontent.com/\(REPO)/\(sha)/\(f)" }
+        // 앱 자체의 새 버전
+        if let v = String(data: try await get(raw("macos/VERSION")), encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines),
+           older(appVersion, v) {
+          await MainActor.run {
+            newApp = v
+            if toldApp != v { toldApp = v; notify(title: "새 앱 버전이 있어요", body: "\(v) — 메뉴바에서 「새 앱 버전 받기」를 눌러 주세요.", url: DOWNLOAD) }
+          }
+        }
+        if webState()["commit"] as? String != sha {
+          let t = try JSONSerialization.jsonObject(with: try await get("https://api.github.com/repos/\(REPO)/git/trees/\(treeSha)?recursive=1", json: true)) as! [String: Any]
+          let files = (t["tree"] as! [[String: Any]]).filter { $0["type"] as? String == "blob" && ($0["path"] as? String ?? "").hasPrefix("widget/") }
+          let paths = Set(files.map { $0["path"] as! String })
+          guard paths.contains("widget/index.html") else { throw NSError(domain: "no index", code: 0) }
+          var minApp = "0"
+          if paths.contains("widget/app.json"),
+             let o = try JSONSerialization.jsonObject(with: try await get(raw("widget/app.json"))) as? [String: Any] { minApp = o["minApp"] as? String ?? "0" }
+          if older(appVersion, minApp) { msg = "새 화면은 새 앱 버전이 필요해요" }
+          else {
+            let fm = FileManager.default
+            let have = listFiles(webDir())
+            let tmp = support.appendingPathComponent("web.new")
+            try? fm.removeItem(at: tmp)
+            var changed = 0
+            for f in files {
+              let path = f["path"] as! String, want = f["sha"] as! String
+              let rel = String(path.dropFirst("widget/".count)), dst = tmp.appendingPathComponent(rel)
+              try fm.createDirectory(at: dst.deletingLastPathComponent(), withIntermediateDirectories: true)
+              if let u = have[rel], let old = try? Data(contentsOf: u), gitSha(old) == want { try old.write(to: dst); continue }
+              let d = try await get(raw(path))
+              guard gitSha(d) == want else { throw NSError(domain: "sha mismatch \(rel)", code: 0) }
+              try d.write(to: dst); changed += 1
+            }
+            let removed = have.keys.filter { !paths.contains("widget/" + $0) }.count
+            let first = webState()["commit"] == nil
+            try? fm.removeItem(at: cacheDir)
+            try fm.moveItem(at: tmp, to: cacheDir)
+            let st = try JSONSerialization.data(withJSONObject: ["commit": sha, "minApp": minApp, "at": Date().timeIntervalSince1970])
+            try st.write(to: statePath)
+            if changed > 0 || removed > 0 || first { msg = "화면을 새로 받았어요"; reload = changed > 0 || removed > 0 }
+          }
+        }
+      } catch {
+        NSLog("update: \(error)")
+        msg = "업데이트를 확인하지 못했어요 — 인터넷 연결을 봐 주세요"
+      }
+      await MainActor.run {
+        checking = false; buildMenu()
+        if reload { load() }
+        if manual { notify(title: "Drink Up Forest", body: newApp.map { "\(msg) · 새 앱 버전 \($0)도 있어요" } ?? msg, silent: true) }
+      }
+    }
+  }
+}
+
+let app = NSApplication.shared
+let delegate = App()
+app.delegate = delegate
+let mainMenu = NSMenu(), appItem = NSMenuItem()
+mainMenu.addItem(appItem)
+let appMenu = NSMenu()
+appMenu.addItem(withTitle: "Drink Up Forest 종료", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+appItem.submenu = appMenu
+app.mainMenu = mainMenu
+app.setActivationPolicy(.regular)
+app.run()

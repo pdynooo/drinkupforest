@@ -1,29 +1,5 @@
 {
   "name": "drinkupforest",
-  "productName": "Drink Up Forest",
-  "version": "1.1.0",
-  "description": "물을 마실수록 자라는 섬 숲 — 메뉴바 · 화면 위 물 마시기 위젯",
-  "main": "main.js",
-  "private": true,
-  "scripts": {
-    "web": "node copy-web.js",
-    "start": "npm run web && electron .",
-    "dist": "npm run web && electron-builder --mac --universal --publish never"
-  },
-  "devDependencies": {
-    "electron": "^33.2.0",
-    "electron-builder": "^25.1.8"
-  },
-  "build": {
-    "appId": "com.pdynooo.drinkupforest",
-    "productName": "Drink Up Forest",
-    "files": ["main.js", "preload.js", "web/**"],
-    "mac": {
-      "category": "public.app-category.healthcare-fitness",
-      "icon": "build/icon.png",
-      "target": ["dmg", "zip"],
-      "identity": "-"
-    },
-    "dmg": { "title": "Drink Up Forest" }
-  }
+  "version": "2.0.0",
+  "description": "예전 Electron 앱(1.x)이 새 버전을 알아보려고 읽는 파일. 실제 앱은 macos/ — 버전은 macos/VERSION과 같이 올린다."
 }
