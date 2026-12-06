@@ -24,21 +24,23 @@ SPP=64 DENOISE=1 RES=720 bpyenv/bin/python blender/forest.py -- OUTDIR [성장% 
 
 `macos/`는 위젯 페이지를 Mac에 들어 있는 WebKit으로 띄우는 Swift 앱이다(약 3MB, Apple 실리콘 · Intel 유니버설, macOS 12 이상). 메뉴바(오늘 마신 양 · 컵 기록 메뉴), 화면 위에 떠 있는 섬, 알림, 단축키(⌥⇧W = 한 컵)가 된다.
 
-- `main.swift` — 창 · 메뉴바 · 알림 · 단축키 · 화면 자동 업데이트
+- `main.swift` — 창 · 메뉴바 · 알림 · 단축키 · 화면 자동 업데이트 · 앱 업데이트 설치
+- `Updater.swift` — 버전 비교 · 새 앱 서명 확인(같은 Team ID · 번들 ID) · 앱 바꿔 끼우기. 시험은 `test/UpdaterTests.swift`
 - 카드 창은 리퀴드 글래스: 창 뒤에 Mac 흐림 효과(NSVisualEffectView)를 깔고 페이지가 `window.setGlass`로 켠다(2.1+).
 - `bridge.js` — 페이지에 `window.claude.use("desktop")`를 만들어 준다(아티팩트와 같은 API라 위젯을 고치지 않는다). 창 끌기(CSS `app-region`)도 여기서 흉내 낸다.
-- `build.sh` — Mac에서 `./macos/build.sh` → `macos/dist/`에 .app · .zip · .dmg. main에 푸시하면 Actions가 빌드하고, 실제로 띄워 화면을 찍어 본다.
+- `build.sh` — Mac에서 `./macos/build.sh` → `macos/dist/`에 .app · .zip · .dmg (ad-hoc 서명). `SIGN_IDENTITY` 를 주면 그 인증서로 서명한다. develop 에 push 하거나 PR을 열면 Actions(`mac app`)가 빌드하고 실제로 띄워 화면을 찍어 본다.
 - `VERSION` — 앱 버전. `mac/package.json`은 예전 Electron 앱(1.x)이 새 버전을 알아보려고 읽는 파일이라 같이 올린다.
 
 ### 받기 · 설치
-1. **Actions → mac app → 최근 실행 → Artifacts**의 `DrinkUpForest-mac`을 받는다.
-2. zip을 풀고 dmg를 열어 앱을 「응용 프로그램」으로 끌어 놓는다.
-3. 서명 · 공증을 하지 않은 앱이라 막히면 터미널에서 한 번:
-   `xattr -cr "/Applications/Drink Up Forest.app"`
-4. 처음 열면 알림 권한을 허용한다. 메뉴바 메뉴의 「종료」로 끈다.
+1. [최신 릴리스](https://github.com/pdynooo/drinkupforest/releases/latest)에서 `DrinkUpForest.dmg` 를 받는다.
+2. dmg를 열어 앱을 「응용 프로그램」으로 끌어 놓는다. Developer ID 서명 · 공증된 앱이라 바로 열린다.
+3. 처음 열면 알림 권한을 허용한다. 메뉴바 메뉴의 「종료」로 끈다.
 
-## 업데이트
+2.1.1 이하(예전 ad-hoc 앱)를 쓰고 있으면 위처럼 한 번만 덮어 설치한다. 기록은 그대로 남는다.
 
-- **화면(widget/)**: 앱이 켜질 때와 30분마다 GitHub `main`의 `widget/`을 받아 반영한다. 다시 설치할 필요가 없다. 메뉴바 「업데이트 확인」으로 바로 받을 수도 있다.
-- **앱 자체(macos/)**: `macos/VERSION`이 올라가면 알림과 메뉴바 「새 앱 버전 받기」가 뜬다. 이때만 다시 설치한다.
+## 업데이트 · 배포
+
+- **배포**: git flow 로 `main` 에 릴리스를 합치고 `vX.Y.Z` 태그를 올리면 Actions(`release`)가 서명 · 공증해서 GitHub Release 를 만든다. 순서 · 서명 Secrets · 함께 작업하는 법은 [docs/배포.md](docs/배포.md), Claude 작업 규칙은 [CLAUDE.md](CLAUDE.md).
+- **앱 자체**: 앱이 켜질 때와 30분마다 최신 릴리스를 확인한다. 새 버전이면 알림과 메뉴바 「새 버전 설치」가 뜨고, 누르면 내려받아 같은 개발자 서명인지 확인한 뒤 바꿔 끼우고 다시 연다.
+- **화면(widget/)**: 최신 릴리스 태그의 `widget/` 을 받아 반영한다. 앱을 다시 설치할 필요가 없다. 메뉴바 「업데이트 확인」으로 바로 받을 수도 있다.
 - 새 화면이 새 앱 기능을 쓰면 `widget/app.json`의 `minApp`을 올린다. 앱이 그보다 낮으면 화면을 받지 않는다.

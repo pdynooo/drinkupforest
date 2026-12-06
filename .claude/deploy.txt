@@ -1,0 +1,5 @@
+# 사용자에게 나가는 배포: v태그 push 가 서명 · 공증 · GitHub Release 를 만들고, 사용자 앱이 그 릴리스를 설치한다
+scripts/release.sh finish
+./scripts/release.sh finish
+확인: release/hotfix PR 점검 빌드(mac app) 통과 후 merge commit 으로 머지됨
+확인: 서명 Secrets 5개 등록됨 (gh secret list)
