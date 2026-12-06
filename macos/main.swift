@@ -252,6 +252,7 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRepl
       g.isHidden = !on
       g.frame = frame
       g.cornerRadius = r
+      g.style = .clear   // 뒤가 비치는 투명한 유리 (기본 .regular는 뿌옇다)
       g.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
       return on ? "liquid" : "off"
     }
