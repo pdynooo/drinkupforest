@@ -1,9 +1,12 @@
-# Mac 앱 빌드: main에 푸시하면 Swift 앱(유니버설, macOS 12+)을 빌드해서 Actions 아티팩트로 올린다.
+# Mac 앱 점검 빌드: develop 에 push 하거나 PR을 열면 Swift 앱(유니버설, macOS 12+)을 ad-hoc 서명으로 빌드해 띄워 본다.
+# 여기서 나온 아티팩트는 개발 확인용이다. 사용자 배포는 v태그 → .github/workflows/release.yml (서명 · 공증 · Release).
 name: mac app
 on:
   push:
-    branches: [main]
+    branches: [develop]
     paths: ["macos/**", "widget/**", ".github/workflows/mac.yml"]
+  pull_request:
+    branches: [develop, main]
   workflow_dispatch:
 permissions:
   contents: read
@@ -12,6 +15,8 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
+      - name: 업데이트 시험
+        run: cd macos && mkdir -p build && swiftc -parse-as-library -o build/updater-tests Updater.swift test/UpdaterTests.swift && build/updater-tests
       - run: ./macos/build.sh
       - name: 띄워 보기 (점검용 화면 캡처)
         run: |

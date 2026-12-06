@@ -1,0 +1,116 @@
+# 릴리스: v태그(예: v2.2.0)를 push 하면 Developer ID로 서명 · 공증한 앱을 GitHub Release로 낸다.
+# 사용자 앱은 이 릴리스를 보고 「새 버전 설치」로 바로 업데이트하고, 위젯 화면도 이 태그 기준으로 받는다.
+# 태그는 main 위에 있어야 하고 macos/VERSION · mac/package.json 과 같아야 한다(scripts/release.sh 가 맞춰 준다).
+# 필요한 Secrets 5개와 등록 방법: docs/배포.md
+name: release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+concurrency:
+  group: release
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: macos-latest
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: 태그 · 버전 확인
+        run: |
+          set -euo pipefail
+          VER=$(cat macos/VERSION)
+          [ "$TAG" = "v$VER" ] || { echo "::error::태그 $TAG 와 macos/VERSION($VER)이 달라요"; exit 1; }
+          PKG=$(sed -n -E 's/.*"version": *"([^"]*)".*/\1/p' mac/package.json)
+          [ "$PKG" = "$VER" ] || { echo "::error::mac/package.json 버전($PKG)이 $VER 가 아니에요"; exit 1; }
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "::error::태그가 main 에 없는 커밋에 달렸어요"; exit 1; }
+          echo "VER=$VER" >> "$GITHUB_ENV"
+
+      - name: 업데이트 시험
+        run: cd macos && mkdir -p build && swiftc -parse-as-library -o build/updater-tests Updater.swift test/UpdaterTests.swift && build/updater-tests
+
+      - name: 서명용 키체인
+        env:
+          MAC_CERT_P12: ${{ secrets.MAC_CERT_P12 }}
+          MAC_CERT_PASSWORD: ${{ secrets.MAC_CERT_PASSWORD }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+        run: |
+          set -euo pipefail
+          for k in MAC_CERT_P12 MAC_CERT_PASSWORD APPLE_API_KEY_P8 APPLE_API_KEY_ID APPLE_API_ISSUER; do
+            [ -n "${!k}" ] || { echo "::error::Secrets $k 가 없어요 (docs/배포.md 「처음 한 번: 서명 Secrets 등록」)"; exit 1; }
+          done
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          kc_pass=$(uuidgen)
+          printf '%s' "$MAC_CERT_P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$kc_pass" "$keychain"
+          security set-keychain-settings -lut 3600 "$keychain"
+          security unlock-keychain -p "$kc_pass" "$keychain"
+          security import "$RUNNER_TEMP/cert.p12" -k "$keychain" -P "$MAC_CERT_PASSWORD" -f pkcs12 -T /usr/bin/codesign
+          rm -f "$RUNNER_TEMP/cert.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$kc_pass" "$keychain" >/dev/null
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          ID=$(security find-identity -v -p codesigning "$keychain" | grep -o '"Developer ID Application[^"]*"' | head -1 | tr -d '"')
+          [ -n "$ID" ] || { echo "::error::Developer ID Application 인증서를 찾지 못했어요"; exit 1; }
+          printf '%s\n' "$APPLE_API_KEY_P8" > "$RUNNER_TEMP/api.p8"
+          echo "SIGN_IDENTITY=$ID" >> "$GITHUB_ENV"
+          echo "KEYCHAIN=$keychain" >> "$GITHUB_ENV"
+
+      - name: 빌드 · 서명
+        run: ./macos/build.sh
+
+      - name: 공증 · 티켓 붙이기
+        env:
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+        run: |
+          set -euo pipefail
+          cd macos
+          notarize() {
+            local out id st
+            out=$(xcrun notarytool submit "$1" --key "$RUNNER_TEMP/api.p8" --key-id "$APPLE_API_KEY_ID" --issuer "$APPLE_API_ISSUER" \
+                  --wait --timeout 30m --output-format json)
+            echo "$out"
+            id=$(printf '%s' "$out" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("id",""))')
+            st=$(printf '%s' "$out" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("status",""))')
+            if [ "$st" != "Accepted" ]; then
+              [ -n "$id" ] && xcrun notarytool log "$id" --key "$RUNNER_TEMP/api.p8" --key-id "$APPLE_API_KEY_ID" --issuer "$APPLE_API_ISSUER" || true
+              echo "::error::공증 실패($st). 403 agreement 오류면 developer.apple.com 에서 새 약관에 동의한 뒤 다시 돌려 주세요"; exit 1
+            fi
+          }
+          APP="dist/Drink Up Forest.app"
+          ditto -c -k --keepParent "$APP" build/notarize.zip
+          notarize build/notarize.zip
+          xcrun stapler staple "$APP"
+          ./build.sh package          # 티켓 붙은 앱으로 zip · dmg 를 다시 만든다
+          DMG="dist/DrinkUpForest-$VER.dmg"
+          codesign --force --timestamp --sign "$SIGN_IDENTITY" "$DMG"
+          notarize "$DMG"
+          xcrun stapler staple "$DMG"
+          codesign --verify --deep --strict "$APP"
+          spctl --assess --type execute -vv "$APP"
+          xcrun stapler validate "$DMG"
+
+      - name: 릴리스 올리기
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd macos/dist
+          # 앱 안 업데이트는 DrinkUpForest-mac.zip 을 찾는다(main.swift UPDATE_ASSET). 이름을 바꾸지 말 것
+          cp "DrinkUpForest-$VER.zip" DrinkUpForest-mac.zip
+          cp "DrinkUpForest-$VER.dmg" DrinkUpForest.dmg
+          gh release create "$TAG" DrinkUpForest-mac.zip DrinkUpForest.dmg -R "$GITHUB_REPOSITORY" \
+            --title "Drink Up Forest $VER" --generate-notes --verify-tag
+
+      - name: 키체인 지우기
+        if: always()
+        run: |
+          [ -n "${KEYCHAIN:-}" ] && security delete-keychain "$KEYCHAIN" || true
+          rm -f "$RUNNER_TEMP/api.p8" "$RUNNER_TEMP/cert.p12"
