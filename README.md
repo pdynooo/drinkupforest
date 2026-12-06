@@ -2,6 +2,25 @@
 
 업무 중 물 마시기를 챙기는 맥 위젯. 메뉴바와 화면 위에 떠 있는 작은 섬 숲이 물을 마실수록 자라고, 오래 안 마시면 가뭄이 들어 말라 간다.
 
+**받기**: [최신 릴리스](https://github.com/pdynooo/drinkupforest/releases/latest)의 `DrinkUpForest.dmg` (서명 · 공증된 맥 앱, 설치 뒤에는 앱이 스스로 업데이트)
+
+## 함께 작업하기 (어느 Claude 에서든)
+
+이 저장소는 Claude 와 이야기하며 고치고 내보낸다. 맥의 Claude Code, 클라우드 claude.ai/code, 셸 없는 Claude 앱 어디서 작업해도 **같은 방법 · 같은 결과**가 나온다. 앱 서명 · 공증 · 배포를 GitHub Actions 한 곳에서 같은 인증서로 하기 때문이다(작업자는 인증서가 필요 없다).
+
+- Claude 에게 처음 할 말: 「CLAUDE.md 읽고 시작해 줘」. Claude Code 는 [CLAUDE.md](CLAUDE.md) 를 저절로 읽는다. 지금 상태 · 환경별 방법 · 막혔을 때 할 일이 다 있다.
+- 고치기: `develop` 에서 `feature/<이름>` → PR → 점검 빌드(`mac app`) 통과 → 머지
+- 내보내기: `scripts/release.sh start X.Y.Z` → release PR 머지 → `scripts/release.sh finish X.Y.Z` (태그 push 가 안 되는 곳이면 Actions → release → Run workflow)
+- 흐름 그림 · 서명 Secrets(인증서 주인만) · 저장소 권장 설정: [docs/배포.md](docs/배포.md)
+
+| 브랜치 | 쓰임 |
+|---|---|
+| `main` | 사용자에게 나간 버전만 (release · hotfix PR 로만 바뀐다) |
+| `develop` | 다음 릴리스를 모으는 곳 |
+| `feature/*` · `release/X.Y.Z` · `hotfix/X.Y.Z` | 작업 · 릴리스 준비 · 급한 수정 |
+
+## 파일
+
 - `widget/index.html` — 위젯 페이지(Claude 아티팩트, 데스크톱 앱으로 설치). 기록은 브라우저 localStorage `water-widget-v1`.
 - `blender/forest.py` — 숲 프레임 렌더러. `blender -b -P blender/forest.py -- OUTDIR [성장% 가뭄% ...]`. 인자가 없으면 30장(성장 0~9단계 = 0·11·22·…·100% × 가뭄 0·50·100%)을 `f_{성장}_{가뭄}.png`로 만든다.
 - `blender/animals.py` — 메타볼 도우미(forest.py가 불러 씀). 캐릭터 모델은 지금은 쓰지 않는다.
@@ -40,7 +59,7 @@ SPP=64 DENOISE=1 RES=720 bpyenv/bin/python blender/forest.py -- OUTDIR [성장% 
 
 ## 업데이트 · 배포
 
-- **배포**: git flow 로 `main` 에 릴리스를 합치고 `vX.Y.Z` 태그를 올리면 Actions(`release`)가 서명 · 공증해서 GitHub Release 를 만든다. 순서 · 서명 Secrets · 함께 작업하는 법은 [docs/배포.md](docs/배포.md), Claude 작업 규칙은 [CLAUDE.md](CLAUDE.md).
+- **배포**: git flow 로 `main` 에 릴리스를 합치고 `vX.Y.Z` 태그를 올리거나 Actions 에서 `release` 를 수동 실행하면, Actions 가 Developer ID 로 서명 · 공증해서 GitHub Release(`DrinkUpForest-mac.zip` · `DrinkUpForest.dmg`)를 만든다. 「함께 작업하기」 참고.
 - **앱 자체**: 앱이 켜질 때와 30분마다 최신 릴리스를 확인한다. 새 버전이면 알림과 메뉴바 「새 버전 설치」가 뜨고, 누르면 내려받아 같은 개발자 서명인지 확인한 뒤 바꿔 끼우고 다시 연다.
 - **화면(widget/)**: 최신 릴리스 태그의 `widget/` 을 받아 반영한다. 앱을 다시 설치할 필요가 없다. 메뉴바 「업데이트 확인」으로 바로 받을 수도 있다.
 - 새 화면이 새 앱 기능을 쓰면 `widget/app.json`의 `minApp`을 올린다. 앱이 그보다 낮으면 화면을 받지 않는다.
