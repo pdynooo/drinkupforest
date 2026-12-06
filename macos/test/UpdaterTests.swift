@@ -24,6 +24,13 @@ func throwsError(_ f: () throws -> Void) -> Bool { do { try f(); return false } 
     check(older("2.2", "2.2.1"), "자리 수가 달라도 비교")
     check(versionOf(tag: "v2.2.0") == "2.2.0" && versionOf(tag: "2.2.0") == "2.2.0", "태그에서 버전")
 
+    // zip 항목 이름: 폴더 밖으로 나가는 것은 거부
+    check(zipNamesSafe(["Drink Up Forest.app/", "Drink Up Forest.app/Contents/Info.plist"]), "보통 zip 경로 통과")
+    check(!zipNamesSafe(["../evil.txt"]) && !zipNamesSafe(["a/../../evil"]), "\"..\" 경로 거부")
+    check(!zipNamesSafe(["/Users/x/evil"]), "절대 경로 거부")
+    check(!zipNamesSafe([]), "빈 zip 거부")
+    check(zipNamesSafe(["a/..b/c"]), "\"..\" 로 시작하는 이름은 괜찮다")
+
     // ad-hoc 앱은 Team ID가 없고, 검증도 통과하지 않는다
     if let p = env["AD_HOC_APP"] {
       let u = URL(fileURLWithPath: p)
@@ -85,6 +92,17 @@ func throwsError(_ f: () throws -> Void) -> Bool { do { try f(); return false } 
     let s3 = try launchSwap(pid: 999_999, new: new, target: work, backup: work.appendingPathComponent("old3.app"))
     s3.waitUntilExit()
     check(s3.terminationStatus != 0 && fm.fileExists(atPath: work.path), ".app 이 아닌 경로는 건드리지 않는다")
+
+    // 실제 zip: 보통 zip 은 통과, 심볼릭 링크가 든 zip 은 거부
+    let zdir = work.appendingPathComponent("zip")
+    try fm.createDirectory(at: zdir.appendingPathComponent("plain.app/Contents"), withIntermediateDirectories: true)
+    try "x".write(to: zdir.appendingPathComponent("plain.app/Contents/a.txt"), atomically: true, encoding: .utf8)
+    try runTool("/usr/bin/ditto", ["-c", "-k", "--keepParent", zdir.appendingPathComponent("plain.app").path, zdir.appendingPathComponent("plain.zip").path])
+    check(!throwsError { try checkZipSafe(zdir.appendingPathComponent("plain.zip")) }, "보통 zip 은 풀어도 된다")
+    try fm.createDirectory(at: zdir.appendingPathComponent("link.app/Contents"), withIntermediateDirectories: true)
+    try fm.createSymbolicLink(atPath: zdir.appendingPathComponent("link.app/Contents/home").path, withDestinationPath: NSHomeDirectory())
+    try runTool("/usr/bin/ditto", ["-c", "-k", "--keepParent", zdir.appendingPathComponent("link.app").path, zdir.appendingPathComponent("link.zip").path])
+    check(throwsError { try checkZipSafe(zdir.appendingPathComponent("link.zip")) }, "심볼릭 링크가 든 zip 거부")
 
     print("\n\(passed)개 통과, \(failed)개 실패")
     exit(failed == 0 ? 0 : 1)
