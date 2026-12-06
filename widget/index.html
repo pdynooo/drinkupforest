@@ -347,6 +347,26 @@ function dockIcon(){
     im.src = frameSrc(100, 0);
   });
 }
+// 메뉴바 새싹: 가운데 줄기 하나, 양쪽으로 통통한 떡잎 두 장 (오른쪽이 조금 크다)
+function sproutIcon(size, col){
+  const c = document.createElement("canvas"); c.width = c.height = size;
+  const g = c.getContext("2d"), s = size / 64;
+  g.fillStyle = col; g.strokeStyle = col; g.lineCap = "round";
+  // 줄기
+  g.lineWidth = 5.5 * s;
+  g.beginPath(); g.moveTo(32 * s, 58 * s); g.quadraticCurveTo(31 * s, 42 * s, 33 * s, 30 * s); g.stroke();
+  // 잎: 밑동(bx,by)에서 끝(tx,ty)까지 볼록한 잎
+  const leaf = (bx, by, tx, ty, w) => {
+    const mx = (bx + tx) / 2, my = (by + ty) / 2, dx = tx - bx, dy = ty - by, L = Math.hypot(dx, dy), nx = -dy / L, ny = dx / L;
+    g.beginPath(); g.moveTo(bx * s, by * s);
+    g.quadraticCurveTo((mx + nx * w) * s, (my + ny * w) * s, tx * s, ty * s);
+    g.quadraticCurveTo((mx - nx * w) * s, (my - ny * w) * s, bx * s, by * s);
+    g.fill();
+  };
+  leaf(32, 33, 8, 20, 13);     // 왼쪽 잎
+  leaf(33, 31, 58, 12, 15);    // 오른쪽 잎
+  return c;
+}
 let trayPng = null;
 function updateTray(){
   if (!trayOn) return;
@@ -355,7 +375,7 @@ function updateTray(){
   const sig = title + S.cup + S.pinned + S.mode;
   if (sig === lastTray) return; lastTray = sig;
   desktop.tray.set({
-    icon: trayPng ||= drawIcon(64, true), title, toolTip: "오늘 마신 물",
+    icon: trayPng ||= sproutIcon(64, "#000").toDataURL("image/png"), title, toolTip: "오늘 마신 물",
     menu: [
       { label: "한 컵 마셨어요", click: () => drink(S.cup) },
       { label: "+½컵", click: () => drink(Math.round(S.cup / 2)) },

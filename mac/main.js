@@ -29,9 +29,16 @@ const img = (url, size, template) => {
   return i;
 };
 
+// 메뉴바 아이콘: 1배 18px + 레티나 36px, 템플릿 이미지(밝은 · 다크 메뉴바에 맞춰 색이 바뀐다)
+const trayImg = url => {
+  const src = nativeImage.createFromDataURL(url), i = nativeImage.createEmpty();
+  i.addRepresentation({ scaleFactor: 1, width: 18, height: 18, buffer: src.resize({ width: 18, height: 18, quality: "best" }).toPNG() });
+  i.addRepresentation({ scaleFactor: 2, width: 36, height: 36, buffer: src.resize({ width: 36, height: 36, quality: "best" }).toPNG() });
+  i.setTemplateImage(true); return i;
+};
 ipcMain.handle("tray:set", (_e, o) => {
-  if (!tray) tray = new Tray(img(o.icon, 18, true));
-  else if (o.icon) tray.setImage(img(o.icon, 18, true));
+  if (!tray) tray = new Tray(trayImg(o.icon));
+  else if (o.icon) tray.setImage(trayImg(o.icon));
   if (o.title != null) tray.setTitle(" " + o.title);
   if (o.toolTip) tray.setToolTip(o.toolTip);
   const items = (o.menu || []).map(m => ({ ...m, click: m.cb ? () => send(m.cb) : undefined }));
