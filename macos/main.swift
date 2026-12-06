@@ -501,6 +501,7 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRepl
         guard (res as? HTTPURLResponse)?.statusCode == 200 else { throw updateError("내려받지 못했어요") }
         let file = dir.appendingPathComponent("app.zip")
         try fm.moveItem(at: tmp, to: file)
+        try checkZipSafe(file)
         try runTool("/usr/bin/ditto", ["-x", "-k", file.path, out.path])
         guard let new = try fm.contentsOfDirectory(at: out, includingPropertiesForKeys: nil).first(where: { $0.pathExtension == "app" })
         else { throw updateError("zip 안에 앱이 없어요") }

@@ -65,11 +65,30 @@ func launchSwap(pid: Int32, new: URL, target: URL, backup: URL) throws -> Proces
   return p
 }
 
-/// 명령을 돌리고 실패하면 던진다
-func runTool(_ path: String, _ args: [String]) throws {
-  let p = Process()
+/// 명령을 돌려 표준 출력을 돌려준다. 실패하면 던진다
+@discardableResult
+func runTool(_ path: String, _ args: [String]) throws -> String {
+  let p = Process(), out = Pipe()
   p.executableURL = URL(fileURLWithPath: path)
   p.arguments = args
-  try p.run(); p.waitUntilExit()
+  p.standardOutput = out
+  try p.run()
+  let d = out.fileHandleForReading.readDataToEndOfFile()   // 다 읽고 나서 기다린다(출력이 크면 막히지 않게)
+  p.waitUntilExit()
   guard p.terminationStatus == 0 else { throw updateError("\(path) 실패 (\(p.terminationStatus))") }
+  return String(decoding: d, as: UTF8.self)
+}
+
+/// zip 항목 이름이 풀 폴더 안에만 머무는지(절대 경로 · ".." 금지)
+func zipNamesSafe(_ names: [String]) -> Bool {
+  !names.isEmpty && names.allSatisfy { n in !n.hasPrefix("/") && !n.split(separator: "/").contains("..") }
+}
+
+/// 풀기 전에 zip 을 본다. 서명 확인은 푼 뒤에 하므로, 폴더 밖에 쓸 수 있는 항목(절대 경로 · ".." · 심볼릭 링크)이
+/// 있으면 풀지 않는다. 우리 앱 zip 에는 심볼릭 링크가 없다.
+func checkZipSafe(_ file: URL) throws {
+  let names = try runTool("/usr/bin/zipinfo", ["-1", file.path]).split(separator: "\n").map(String.init)
+  guard zipNamesSafe(names) else { throw updateError("zip 안 경로가 이상해요") }
+  let long = try runTool("/usr/bin/zipinfo", [file.path])
+  guard !long.split(separator: "\n").contains(where: { $0.hasPrefix("l") }) else { throw updateError("zip 안에 링크가 있어요") }
 }
