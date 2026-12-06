@@ -23,6 +23,7 @@ body.app{background:transparent;padding:8px;place-items:stretch}
 .card[data-skin=sage]{--card:#e8ece4;--ink:#1e2a22;--mute:#6f7c72;--line:#d6ddd1;--soft:#dfe5da;--acc:#3c6b4f;--pot:#c8724f;--pot2:#a8593b;--rim:#d68a69;--bloom:#f2b3c0;--bloom2:#f7d58a;--leaf:#4e8b5a;--leaf2:#2e5f3a}
 .card[data-skin=night]{--card:#141518;--ink:#f1f2f4;--mute:#868a92;--line:#24262b;--soft:#1c1e22;--acc:#6aaeff;--pot:#2b2e34;--pot2:#1f2125;--rim:#3a3e45;--bloom:#ff8aa5;--bloom2:#ffd36b;--leaf:#5fae6c;--leaf2:#3c7f49;box-shadow:0 0 0 .5px rgba(255,255,255,.08),0 24px 48px -20px rgba(0,0,0,.7)}
 body.app .card{width:100%;height:100%;overflow:auto}
+body.app:not(.island) .card{zoom:.8}  /* 앱 카드 창은 80%로 작게 */
 .bar{display:flex;align-items:center;gap:4px;padding:12px 12px 0 18px;app-region:drag;-webkit-app-region:drag}
 .bar button{app-region:no-drag;-webkit-app-region:no-drag}
 .ttl{font-size:13px;font-weight:600;color:var(--mute);margin-inline-end:auto}
@@ -90,16 +91,16 @@ body.island{padding:0;overflow:hidden}
 html:has(body.island){overflow:hidden}
 body.island .drops{overflow:hidden}  /* 빗방울이 창 밖으로 나가 스크롤이 생기지 않게 */
 /* 섬 크기: 늘 같은 크기로 작게 띄운다 */
-body.island .card{--isw:112px;--ish:98px;background:transparent;box-shadow:none;width:var(--isw);overflow:visible}
+body.island .card{--isw:146px;--ish:127px;background:transparent;box-shadow:none;width:var(--isw);overflow:visible}
 body.island .card>:not(.hero){display:none}
 body.island .hero{height:var(--ish);margin:0;border-radius:0;background:none;overflow:visible}
 body.app.island .card{width:100%}
 body.app.island .hero{height:100%}
-body.island .grip{height:22px}
+body.island .grip{height:26px}
 body.island .grip .knob{width:22px;height:4px}
-body.island .grip button{right:2px;top:2px;width:18px;height:18px;border-radius:6px}
-body.island .grip button svg{width:10px;height:10px}
-body.island .pill{bottom:0;padding:2px 7px;font-size:10px;border-radius:8px;max-width:calc(100% - 4px)}
+body.island .grip button{right:3px;top:3px;width:22px;height:22px;border-radius:7px}
+body.island .grip button svg{width:12px;height:12px}
+body.island .pill{bottom:2px;padding:3px 8px;font-size:11px;border-radius:8px;max-width:calc(100% - 4px)}
 body.island .isle{display:block}
 .sip{position:absolute;left:14%;right:14%;top:16%;bottom:14%;border:0;background:none;border-radius:40%;cursor:pointer;padding:0}
 .grip{position:absolute;inset:0 0 auto 0;height:34px;display:flex;align-items:center;justify-content:center;gap:6px;app-region:drag;-webkit-app-region:drag}
@@ -400,8 +401,8 @@ function updateTray(){
   }).catch(err => { trayOn = false; console.error(err); });
 }
 const winOpts = () => S.mode === "island"
-  ? { frame: false, transparent: true, alwaysOnTop: S.pinned, dragHeight: 0, hasShadow: false, resizable: false, width: 105, height: 92, minWidth: 60, minHeight: 50 }
-  : { frame: false, transparent: true, alwaysOnTop: S.pinned, dragHeight: 0, hasShadow: false, resizable: true, width: 356, height: 600, minWidth: 300, minHeight: 300 };
+  ? { frame: false, transparent: true, alwaysOnTop: S.pinned, dragHeight: 0, hasShadow: false, resizable: false, width: 137, height: 120, minWidth: 60, minHeight: 50 }
+  : { frame: false, transparent: true, alwaysOnTop: S.pinned, dragHeight: 0, hasShadow: false, resizable: true, width: 290, height: 484, minWidth: 240, minHeight: 240 };
 async function applyWindow(){
   const want = winOpts();
   try {
