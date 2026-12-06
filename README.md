@@ -42,3 +42,9 @@ npm run dist       # dist/에 .dmg · .zip
 
 ### 새 버전 올리기
 `mac/package.json`의 version을 올리고 같은 이름의 태그를 푸시한다: `git tag v1.0.1 && git push origin v1.0.1`
+
+## 업데이트
+
+- **화면(widget/)**: 앱이 켜질 때와 30분마다 GitHub `main`의 `widget/`을 받아 반영한다. 다시 설치할 필요가 없다. 메뉴바 「업데이트 확인」으로 바로 받을 수도 있다.
+- **앱 자체(mac/)**: `mac/package.json` 버전이 올라가면 알림과 메뉴바 「새 앱 버전 받기」가 뜬다. 이때만 다시 설치한다.
+- 새 화면이 새 앱 기능을 쓰면 `widget/app.json`의 `minApp`을 올린다. 앱이 그보다 낮으면 화면을 받지 않는다.
