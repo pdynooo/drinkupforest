@@ -2,6 +2,8 @@
 
 업무 중 물 마시기를 챙기는 맥 위젯. 메뉴바와 화면 위에 떠 있는 작은 섬 숲이 물을 마실수록 자라고, 오래 안 마시면 가뭄이 들어 말라 간다.
 
+출근하면 카드나 메뉴바의 「출근」을 누른다. 그 시각부터 근무 + 점심 시간(기본 8 + 1시간) 뒤가 퇴근 시각이 되고, 물 알림 · 숲 마름이 그 시간에 맞춰지며, 퇴근 시각에 알림이 한 번 온다. 출근을 누르지 않은 날은 설정의 기본 업무 시간을 쓴다.
+
 **받기**: [최신 릴리스](https://github.com/pdynooo/drinkupforest/releases/latest)의 `DrinkUpForest.dmg` (서명 · 공증된 맥 앱, 설치 뒤에는 앱이 스스로 업데이트)
 
 ## 함께 작업하기 (어느 Claude 에서든)
@@ -27,6 +29,7 @@
 - `blender/towebp.py` — 렌더 PNG를 `widget/frames/f_{성장}_{가뭄}.webp`로 바꾼다. `python3 blender/towebp.py OUTDIR widget/frames`
 - 위젯은 「섬만 띄우기」(기본)와 카드 두 모드. 섬을 누르면 기본 컵만큼 기록, 마우스를 올리면 오늘 마신 양.
 - `previews/` — 톤 확인용 테스트 렌더.
+- `tests/widget/` — 위젯 계산 시험(출퇴근). `TZ=Asia/Seoul node --test tests/widget/*.test.mjs`
 
 ## 빠르게 렌더하기
 
