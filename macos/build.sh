@@ -1,14 +1,28 @@
 #!/bin/bash
 # Mac 앱 빌드: Apple 실리콘 + Intel 유니버설, macOS 12 이상. 결과는 dist/에 .app · .zip · .dmg
+#   ./build.sh            앱을 빌드하고 zip · dmg 까지 만든다
+#   ./build.sh package    dist/의 앱으로 zip · dmg 만 다시 만든다 (공증 티켓을 붙인 뒤 릴리스에서 쓴다)
+# SIGN_IDENTITY="Developer ID Application: …" 가 있으면 그 인증서로 서명한다(Hardened Runtime · 타임스탬프).
+# 없으면 ad-hoc 서명이라 이 맥에서만 바로 열린다. 릴리스 서명은 .github/workflows/release.yml 이 한다.
 set -euo pipefail
 cd "$(dirname "$0")"
 VER=$(cat VERSION)
 NAME="Drink Up Forest"
 APP="dist/$NAME.app"
+
+package() {
+  rm -rf build/dmg dist/*.zip dist/*.dmg
+  (cd dist && ditto -c -k --keepParent "$NAME.app" "DrinkUpForest-$VER.zip")
+  mkdir -p build/dmg && cp -R "$APP" build/dmg/ && ln -s /Applications build/dmg/Applications
+  hdiutil create -volname "$NAME" -srcfolder build/dmg -ov -format UDZO "dist/DrinkUpForest-$VER.dmg" >/dev/null
+  du -sh "$APP" dist/*.zip dist/*.dmg
+}
+if [ "${1:-}" = package ]; then package; exit 0; fi
+
 rm -rf dist build && mkdir -p dist build "$APP/Contents/MacOS" "$APP/Contents/Resources"
 
 for arch in arm64 x86_64; do
-  swiftc -O -swift-version 5 -target "$arch-apple-macos12" -o "build/app-$arch" main.swift \
+  swiftc -O -swift-version 5 -target "$arch-apple-macos12" -o "build/app-$arch" main.swift Updater.swift \
     -framework AppKit -framework WebKit -framework Carbon -framework UserNotifications
 done
 lipo -create build/app-arm64 build/app-x86_64 -output "$APP/Contents/MacOS/DrinkUpForest"
@@ -42,8 +56,10 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 </dict></plist>
 PLIST
 
-codesign --force --deep -s - "$APP"
-(cd dist && ditto -c -k --keepParent "$NAME.app" "DrinkUpForest-$VER.zip")
-mkdir -p build/dmg && cp -R "$APP" build/dmg/ && ln -s /Applications build/dmg/Applications
-hdiutil create -volname "$NAME" -srcfolder build/dmg -ov -format UDZO "dist/DrinkUpForest-$VER.dmg" >/dev/null
-du -sh "$APP" dist/*.zip dist/*.dmg
+if [ -n "${SIGN_IDENTITY:-}" ]; then
+  codesign --force --options runtime --timestamp --sign "$SIGN_IDENTITY" "$APP"
+else
+  codesign --force --deep -s - "$APP"
+fi
+codesign --verify --strict "$APP"
+package
