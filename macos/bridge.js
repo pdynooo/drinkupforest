@@ -19,7 +19,8 @@
       hide: () => native("win:hide"),
       getOptions: () => native("win:getOptions"),
       setOptions: o => native("win:setOptions", o),
-      setVisibleOnAllWorkspaces: (v, o) => native("win:allWorkspaces", !!v)
+      setVisibleOnAllWorkspaces: (v, o) => native("win:allWorkspaces", !!v),
+      setGlass: o => native("win:glass", o || {})   // 이 앱에만 있는 기능: 카드 창 유리 배경
     },
     notification: { show: o => native("notify", o || {}) },
     globalShortcut: { register: (acc, fn) => native("shortcut", acc, keep(fn)) },

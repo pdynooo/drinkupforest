@@ -24,6 +24,11 @@ body.app{background:transparent;padding:8px;place-items:stretch}
 .card[data-skin=night]{--card:#141518;--ink:#f1f2f4;--mute:#868a92;--line:#24262b;--soft:#1c1e22;--acc:#6aaeff;--pot:#2b2e34;--pot2:#1f2125;--rim:#3a3e45;--bloom:#ff8aa5;--bloom2:#ffd36b;--leaf:#5fae6c;--leaf2:#3c7f49;box-shadow:0 0 0 .5px rgba(255,255,255,.08),0 24px 48px -20px rgba(0,0,0,.7)}
 body.app .card{width:100%;height:100%;overflow:auto}
 body.app:not(.island) .card{zoom:.8}  /* 앱 카드 창은 80%로 작게 */
+/* 리퀴드 글래스: Mac 앱이 창 뒤에 흐림을 깔면(body.glass) 카드는 옅은 막 + 빛나는 테두리만 그린다 */
+body.glass:not(.island) .card{background:color-mix(in srgb,var(--card) 34%,transparent);--mute:color-mix(in srgb,var(--ink) 58%,transparent);--soft:color-mix(in srgb,var(--card) 55%,transparent);--line:color-mix(in srgb,var(--ink) 9%,transparent);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.7),inset 0 0 0 1px rgba(255,255,255,.28),inset 0 -1px 0 rgba(255,255,255,.12),inset 0 18px 30px -18px rgba(255,255,255,.35)}
+body.glass:not(.island) .card[data-skin=night]{box-shadow:inset 0 1px 0 rgba(255,255,255,.22),inset 0 0 0 1px rgba(255,255,255,.1),inset 0 18px 30px -18px rgba(255,255,255,.08)}
+body.glass:not(.island) .cup.main{background:color-mix(in srgb,var(--ink) 88%,transparent)}
 .bar{display:flex;align-items:center;gap:4px;padding:12px 12px 0 18px;app-region:drag;-webkit-app-region:drag}
 .bar button{app-region:no-drag;-webkit-app-region:no-drag}
 .ttl{font-size:13px;font-weight:600;color:var(--mute);margin-inline-end:auto}
@@ -321,6 +326,7 @@ function applySkin(){
     s = dark ? "night" : "white";
   }
   $("#card").dataset.skin = s;
+  applyGlass();
 }
 $("#skins").innerHTML = SKINS.map(([k, n]) => `<button data-skin="${k}" aria-pressed="${S.skin === k}">${n}</button>`).join("");
 $("#skins").addEventListener("click", e => { const b = e.target.closest("[data-skin]"); if (!b) return; S.skin = b.dataset.skin; $("#skins").querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b)); save(); });
@@ -410,6 +416,18 @@ async function applyWindow(){
     if (!Object.keys(want).every(k => cur.applied?.[k] === want[k])) await desktop.window.setOptions(want);
   } catch (err) { console.error(err); }
   desktop.window.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true }).catch(() => {});
+  applyGlass();
+}
+// 유리 배경은 Mac 앱(Drink Up Forest 2.1+)에서만. 다른 곳에서는 지금처럼 불투명한 카드
+let lastGlass = "";
+function applyGlass(){
+  const fn = desktop?.window?.setGlass;
+  const on = !!fn && S.mode !== "island";
+  document.body.classList.toggle("glass", on);
+  const dark = $("#card").dataset.skin === "night", sig = `${on}${dark}`;
+  if (!fn || sig === lastGlass) return;
+  lastGlass = sig;
+  fn({ on, inset: 8, radius: 24 * .8, dark }).catch(() => {});
 }
 function togglePin(){ S.pinned = !S.pinned; store.set(S); $("#pin").setAttribute("aria-pressed", S.pinned); lastTray = ""; applyWindow(); }
 $("#pin").addEventListener("click", togglePin);

@@ -25,6 +25,7 @@ SPP=64 DENOISE=1 RES=720 bpyenv/bin/python blender/forest.py -- OUTDIR [성장% 
 `macos/`는 위젯 페이지를 Mac에 들어 있는 WebKit으로 띄우는 Swift 앱이다(약 3MB, Apple 실리콘 · Intel 유니버설, macOS 12 이상). 메뉴바(오늘 마신 양 · 컵 기록 메뉴), 화면 위에 떠 있는 섬, 알림, 단축키(⌥⇧W = 한 컵)가 된다.
 
 - `main.swift` — 창 · 메뉴바 · 알림 · 단축키 · 화면 자동 업데이트
+- 카드 창은 리퀴드 글래스: 창 뒤에 Mac 흐림 효과(NSVisualEffectView)를 깔고 페이지가 `window.setGlass`로 켠다(2.1+).
 - `bridge.js` — 페이지에 `window.claude.use("desktop")`를 만들어 준다(아티팩트와 같은 API라 위젯을 고치지 않는다). 창 끌기(CSS `app-region`)도 여기서 흉내 낸다.
 - `build.sh` — Mac에서 `./macos/build.sh` → `macos/dist/`에 .app · .zip · .dmg. main에 푸시하면 Actions가 빌드하고, 실제로 띄워 화면을 찍어 본다.
 - `VERSION` — 앱 버전. `mac/package.json`은 예전 Electron 앱(1.x)이 새 버전을 알아보려고 읽는 파일이라 같이 올린다.

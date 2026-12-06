@@ -83,6 +83,7 @@ final class WebView: WKWebView {
 final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithReply, WKNavigationDelegate, UNUserNotificationCenterDelegate {
   var win: Panel!
   var web: WebView!
+  var glass: NSVisualEffectView!
   var tray: NSStatusItem?
   var lastMenu: [[String: Any]] = []
   var applied: [String: Any] = ["frame": false, "transparent": true, "alwaysOnTop": true, "hasShadow": false,
@@ -113,12 +114,24 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRepl
     win.isReleasedWhenClosed = false
     win.contentMinSize = NSSize(width: 60, height: 50)
 
-    web = WebView(frame: NSRect(x: 0, y: 0, width: w, height: h), configuration: cfg)
+    // 카드 창의 유리 배경: 페이지 뒤에 Mac의 흐림 효과를 깔고, 페이지는 투명하게 그 위에 그린다
+    let root = NSView(frame: NSRect(x: 0, y: 0, width: w, height: h))
+    root.autoresizingMask = [.width, .height]
+    glass = NSVisualEffectView(frame: root.bounds)
+    glass.autoresizingMask = [.width, .height]
+    glass.material = .popover
+    glass.blendingMode = .behindWindow
+    glass.state = .active
+    glass.isHidden = true
+    root.addSubview(glass)
+
+    web = WebView(frame: root.bounds, configuration: cfg)
     web.autoresizingMask = [.width, .height]
     web.setValue(false, forKey: "drawsBackground")
     if #available(macOS 12.0, *) { web.underPageBackgroundColor = .clear }
     web.navigationDelegate = self
-    win.contentView = web
+    root.addSubview(web)
+    win.contentView = root
     load()
     win.orderFrontRegardless()
 
@@ -171,6 +184,7 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRepl
       let on = args.first as? Bool ?? true
       win.collectionBehavior = on ? [.canJoinAllSpaces, .fullScreenAuxiliary] : [.managed]
       replyHandler(nil, nil)
+    case "win:glass": setGlass(o); replyHandler(nil, nil)
     case "drag:over": web.dragOver = args.first as? Bool ?? false; replyHandler(nil, nil)
     case "notify": notify(title: o["title"] as? String ?? "물 마실 시간", body: o["body"] as? String ?? ""); replyHandler(nil, nil)
     case "shortcut":
@@ -201,6 +215,22 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRepl
       applied["width"] = o["width"]; applied["height"] = o["height"]
     }
     for k in ["frame", "transparent", "dragHeight"] { if let v = o[k] { applied[k] = v } }
+  }
+
+  func setGlass(_ o: [String: Any]) {
+    let on = o["on"] as? Bool ?? false
+    glass.isHidden = !on
+    guard on else { return }
+    let inset = num(o["inset"]) ?? 8, r = num(o["radius"]) ?? 19
+    glass.frame = glass.superview!.bounds.insetBy(dx: inset, dy: inset)
+    let edge = r * 2 + 1
+    let mask = NSImage(size: NSSize(width: edge, height: edge), flipped: false) { rect in
+      NSColor.black.setFill(); NSBezierPath(roundedRect: rect, xRadius: r, yRadius: r).fill(); return true
+    }
+    mask.capInsets = NSEdgeInsets(top: r, left: r, bottom: r, right: r)
+    mask.resizingMode = .stretch
+    glass.maskImage = mask
+    if let d = o["dark"] as? Bool { glass.appearance = NSAppearance(named: d ? .vibrantDark : .vibrantLight) }
   }
 
   // MARK: 메뉴바
