@@ -19,3 +19,26 @@ SPP=64 DENOISE=1 RES=720 bpyenv/bin/python blender/forest.py -- OUTDIR [성장% 
 ```
 
 `RES=720`은 720×576. 위젯 섬은 화면에서 340px 안팎이라 레티나(2배)에도 충분하다.
+
+## Mac 앱 (Claude 없이 단독으로)
+
+`mac/`은 위젯 페이지를 그대로 감싼 Electron 앱이다. 메뉴바(오늘 마신 양 · 컵 기록 메뉴), 화면 위에 떠 있는 섬, 알림, 단축키(⌥⇧W = 한 컵)가 된다. 기록은 앱 안에 저장된다.
+
+### 받기 · 설치
+1. 저장소 **Releases**에서 `Drink Up Forest-x.y.z-universal.dmg`를 받는다(태그를 푸시하면 자동으로 올라간다). 태그 전 빌드는 **Actions → mac app → 최근 실행 → Artifacts**에서 받는다.
+2. dmg를 열고 앱을 「응용 프로그램」으로 끌어 놓는다.
+3. 서명 · 공증을 하지 않은 앱이라 처음 한 번은 막힌다. 「응용 프로그램」에서 앱을 **우클릭 → 열기 → 열기**. 「손상되었다」고 나오면 터미널에서 한 번:
+   `xattr -cr "/Applications/Drink Up Forest.app"`
+4. 처음 열면 알림 권한을 허용한다. 창을 닫아도 메뉴바에 남고, 메뉴바 메뉴의 「종료」로 끈다.
+
+### 직접 빌드 (Mac)
+```
+cd mac
+npm install
+npm start          # 바로 실행
+npm run dist       # dist/에 .dmg · .zip
+```
+`npm run web`이 `../widget`을 앱 안(`web/`)으로 복사하므로, 위젯을 고치면 다시 빌드만 하면 된다.
+
+### 새 버전 올리기
+`mac/package.json`의 version을 올리고 같은 이름의 태그를 푸시한다: `git tag v1.0.1 && git push origin v1.0.1`
