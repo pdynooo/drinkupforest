@@ -1,5 +1,6 @@
 // Drink Up Forest — 위젯 페이지를 투명한 창에 띄우고 메뉴바 · 단축키 · 알림을 붙인다.
-// Mac에 들어 있는 WebKit을 써서 앱이 가볍다. 위젯 화면은 GitHub main에서 받아 자동으로 바뀐다.
+// Mac에 들어 있는 WebKit을 써서 앱이 가볍다. 위젯 화면은 GitHub 최신 릴리스에서 받아 자동으로 바뀌고,
+// 앱 새 버전도 릴리스에서 받아 바로 설치한다(Updater.swift).
 import AppKit
 import WebKit
 import Carbon.HIToolbox
@@ -7,7 +8,9 @@ import CryptoKit
 import UserNotifications
 
 let REPO = "pdynooo/drinkupforest"
-let DOWNLOAD = URL(string: "https://github.com/\(REPO)/actions/workflows/mac.yml")!
+let RELEASES = URL(string: "https://github.com/\(REPO)/releases/latest")!
+let BUNDLE_ID = "com.pdynooo.drinkupforest"
+let UPDATE_ASSET = "DrinkUpForest-mac.zip"   // 릴리스에 올리는 앱 zip 이름 (.github/workflows/release.yml 과 같아야 한다)
 let SCHEME = "dufa"
 let appVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
 
@@ -25,14 +28,6 @@ let bundledWeb = Bundle.main.resourceURL!.appendingPathComponent("web")
 func webState() -> [String: Any] {
   guard let d = try? Data(contentsOf: statePath), let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any] else { return [:] }
   return o
-}
-func older(_ a: String, _ b: String) -> Bool {
-  let x = a.split(separator: ".").map { Int($0) ?? 0 }, y = b.split(separator: ".").map { Int($0) ?? 0 }
-  for i in 0..<3 {
-    let p = i < x.count ? x[i] : 0, q = i < y.count ? y[i] : 0
-    if p != q { return p < q }
-  }
-  return false
 }
 func webDir() -> URL {
   let st = webState()
@@ -90,7 +85,7 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRepl
                                 "resizable": false, "width": 84, "height": 72, "minWidth": 60, "minHeight": 50]
   var hotKeys: [UInt32: String] = [:]
   var hotKeyRefs: [EventHotKeyRef] = []
-  var checking = false, newApp: String? = nil, toldApp: String? = nil
+  var checking = false, newApp: String? = nil, newAppZip: URL? = nil, toldApp: String? = nil, installing = false
 
   func applicationDidFinishLaunching(_ n: Notification) {
     let cfg = WKWebViewConfiguration()
@@ -140,6 +135,7 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRepl
     un.requestAuthorization(options: [.alert, .sound]) { _, _ in }
     installHotKeyHandler()
 
+    try? FileManager.default.removeItem(at: support.appendingPathComponent("update"))   // 지난 업데이트에서 남은 내려받은 파일
     DispatchQueue.main.asyncAfter(deadline: .now() + 5) { self.checkUpdate(manual: false) }
     Timer.scheduledTimer(withTimeInterval: 30 * 60, repeats: true) { _ in self.checkUpdate(manual: false) }
   }
@@ -303,7 +299,11 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRepl
       menu.addItem(it)
     }
     menu.addItem(.separator())
-    if let v = newApp { menu.addItem(item("새 앱 버전 받기 (\(v))", #selector(openDownload))) }
+    if let v = newApp {
+      let i = item(installing ? "새 버전 설치 중… (\(v))" : "새 버전 설치 (\(v))", #selector(installUpdate))
+      i.isEnabled = !installing
+      menu.addItem(i)
+    }
     let chk = item(checking ? "업데이트 확인 중…" : "업데이트 확인", #selector(manualCheck))
     chk.isEnabled = !checking
     menu.addItem(chk)
@@ -317,17 +317,17 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRepl
   }
   func item(_ t: String, _ s: Selector) -> NSMenuItem { let i = NSMenuItem(title: t, action: s, keyEquivalent: ""); i.target = self; return i }
   @objc func menuClick(_ i: NSMenuItem) { if let cb = i.representedObject as? String { callback(cb) } }
-  @objc func openDownload() { NSWorkspace.shared.open(DOWNLOAD) }
   @objc func manualCheck() { checkUpdate(manual: true) }
   @objc func quit() { NSApp.terminate(nil) }
 
   // MARK: 알림
 
-  func notify(title: String, body: String, url: URL? = nil, silent: Bool = false) {
+  func notify(title: String, body: String, url: URL? = nil, action: String? = nil, silent: Bool = false) {
     let c = UNMutableNotificationContent()
     c.title = title; c.body = body
     if !silent { c.sound = .default }
     if let u = url { c.userInfo = ["url": u.absoluteString] }
+    if let a = action { c.userInfo = ["action": a] }
     UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: UUID().uuidString, content: c, trigger: nil))
   }
   func userNotificationCenter(_ c: UNUserNotificationCenter, willPresent n: UNNotification,
@@ -335,7 +335,9 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRepl
     if #available(macOS 11.0, *) { done([.banner, .sound]) } else { done([.alert, .sound]) }
   }
   func userNotificationCenter(_ c: UNUserNotificationCenter, didReceive r: UNNotificationResponse, withCompletionHandler done: @escaping () -> Void) {
-    if let s = r.notification.request.content.userInfo["url"] as? String, let u = URL(string: s) { NSWorkspace.shared.open(u) }
+    let info = r.notification.request.content.userInfo
+    if info["action"] as? String == "install" { DispatchQueue.main.async { self.installUpdate() } }
+    else if let s = info["url"] as? String, let u = URL(string: s) { NSWorkspace.shared.open(u) }
     else { win.orderFrontRegardless() }
     done()
   }
@@ -381,8 +383,8 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRepl
   }
 
   // MARK: 화면 자동 업데이트
-  // 위젯 화면(widget/)을 GitHub main에서 받아 support/web에 둔다. 받은 게 없으면 앱 안에 넣은 화면을 쓴다.
-  // widget/app.json의 minApp보다 앱이 낮으면 화면을 받지 않는다.
+  // 위젯 화면(widget/)을 GitHub 최신 릴리스 태그에서 받아 support/web에 둔다. 받은 게 없으면 앱 안에 넣은 화면을 쓴다.
+  // widget/app.json의 minApp보다 앱이 낮으면 화면을 받지 않는다. 릴리스가 아직 없으면 아무것도 받지 않는다.
 
   func get(_ url: String, json: Bool = false) async throws -> Data {
     var r = URLRequest(url: URL(string: url)!)
@@ -415,18 +417,21 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRepl
     Task {
       var msg = "최신 화면이에요", reload = false
       do {
-        let c = try JSONSerialization.jsonObject(with: try await get("https://api.github.com/repos/\(REPO)/commits/main", json: true)) as! [String: Any]
+        // 최신 릴리스: 앱 새 버전과, 화면을 받을 커밋을 함께 정한다
+        guard let rel = try JSONSerialization.jsonObject(with: try await get("https://api.github.com/repos/\(REPO)/releases/latest", json: true)) as? [String: Any],
+              let tag = rel["tag_name"] as? String else { throw updateError("릴리스 정보를 읽지 못했어요") }
+        let v = versionOf(tag: tag)
+        if older(appVersion, v) {
+          let zip = (rel["assets"] as? [[String: Any]] ?? []).first { $0["name"] as? String == UPDATE_ASSET }?["browser_download_url"] as? String
+          await MainActor.run {
+            newApp = v; newAppZip = zip.flatMap { URL(string: $0) }
+            if toldApp != v { toldApp = v; notify(title: "새 앱 버전이 있어요", body: "\(v) — 이 알림이나 메뉴바의 「새 버전 설치」를 누르면 바로 설치해요.", action: "install") }
+          }
+        }
+        let c = try JSONSerialization.jsonObject(with: try await get("https://api.github.com/repos/\(REPO)/commits/\(tag)", json: true)) as! [String: Any]
         let sha = c["sha"] as! String
         let treeSha = ((c["commit"] as! [String: Any])["tree"] as! [String: Any])["sha"] as! String
         let raw = { (f: String) in "https://raw.githubusercontent.com/\(REPO)/\(sha)/\(f)" }
-        // 앱 자체의 새 버전
-        if let v = String(data: try await get(raw("macos/VERSION")), encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines),
-           older(appVersion, v) {
-          await MainActor.run {
-            newApp = v
-            if toldApp != v { toldApp = v; notify(title: "새 앱 버전이 있어요", body: "\(v) — 메뉴바에서 「새 앱 버전 받기」를 눌러 주세요.", url: DOWNLOAD) }
-          }
-        }
         if webState()["commit"] as? String != sha {
           let t = try JSONSerialization.jsonObject(with: try await get("https://api.github.com/repos/\(REPO)/git/trees/\(treeSha)?recursive=1", json: true)) as! [String: Any]
           let files = (t["tree"] as! [[String: Any]]).filter { $0["type"] as? String == "blob" && ($0["path"] as? String ?? "").hasPrefix("widget/") }
@@ -460,6 +465,8 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRepl
             if changed > 0 || removed > 0 || first { msg = "화면을 새로 받았어요"; reload = changed > 0 || removed > 0 }
           }
         }
+      } catch let e as NSError where e.domain == "get" && e.code == 404 {
+        msg = "아직 나온 릴리스가 없어요"
       } catch {
         NSLog("update: \(error)")
         msg = "업데이트를 확인하지 못했어요 — 인터넷 연결을 봐 주세요"
@@ -468,6 +475,45 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRepl
         checking = false; buildMenu()
         if reload { load() }
         if manual { notify(title: "Drink Up Forest", body: newApp.map { "\(msg) · 새 앱 버전 \($0)도 있어요" } ?? msg, silent: true) }
+      }
+    }
+  }
+
+  // MARK: 앱 업데이트 설치
+  // 릴리스의 zip을 받아, 지금 앱과 같은 개발자(Team ID) · 같은 번들 ID로 서명됐고 버전이 맞는지 확인한 뒤
+  // 앱을 바꿔 끼우고 다시 연다. ad-hoc으로 빌드한 앱(개발용)은 견줄 서명이 없어 릴리스 페이지만 연다.
+
+  @objc func installUpdate() {
+    guard let v = newApp, !installing else { return }
+    let target = Bundle.main.bundleURL
+    guard let zip = newAppZip, let team = signingTeam(target) else { NSWorkspace.shared.open(RELEASES); return }
+    guard FileManager.default.isWritableFile(atPath: target.deletingLastPathComponent().path) else {
+      notify(title: "직접 설치가 필요해요", body: "앱을 「응용 프로그램」 폴더로 옮긴 뒤 다시 눌러 주세요.", url: RELEASES); return
+    }
+    installing = true; buildMenu()
+    Task {
+      do {
+        let fm = FileManager.default
+        let dir = support.appendingPathComponent("update"), out = dir.appendingPathComponent("x")
+        try? fm.removeItem(at: dir)
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        let (tmp, res) = try await URLSession.shared.download(from: zip)
+        guard (res as? HTTPURLResponse)?.statusCode == 200 else { throw updateError("내려받지 못했어요") }
+        let file = dir.appendingPathComponent("app.zip")
+        try fm.moveItem(at: tmp, to: file)
+        try checkZipSafe(file)
+        try runTool("/usr/bin/ditto", ["-x", "-k", file.path, out.path])
+        guard let new = try fm.contentsOfDirectory(at: out, includingPropertiesForKeys: nil).first(where: { $0.pathExtension == "app" })
+        else { throw updateError("zip 안에 앱이 없어요") }
+        try verifyUpdate(new, team: team, identifier: BUNDLE_ID, version: v)
+        _ = try launchSwap(pid: getpid(), new: new, target: target, backup: dir.appendingPathComponent("old.app"))
+        await MainActor.run { NSApp.terminate(nil) }
+      } catch {
+        NSLog("install: \(error)")
+        await MainActor.run {
+          installing = false; buildMenu()
+          notify(title: "업데이트를 설치하지 못했어요", body: "\(error.localizedDescription) — 릴리스 페이지에서 직접 받아 주세요.", url: RELEASES)
+        }
       }
     }
   }
