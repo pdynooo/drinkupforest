@@ -13,6 +13,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: ./macos/build.sh
+      - name: 띄워 보기 (점검용 화면 캡처)
+        run: |
+          "macos/dist/Drink Up Forest.app/Contents/MacOS/DrinkUpForest" > smoke.log 2>&1 &
+          sleep 15
+          screencapture -x smoke.png || true
+          pgrep -x DrinkUpForest && echo "실행 중" || { echo "꺼짐"; cat smoke.log; exit 1; }
+          cat smoke.log; ls -R ~/Library/Application\ Support/Drink\ Up\ Forest | head
+          cat ~/Library/Application\ Support/Drink\ Up\ Forest/web-state.json || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: smoke
+          path: smoke.png
       - uses: actions/upload-artifact@v4
         with:
           name: DrinkUpForest-mac
