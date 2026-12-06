@@ -22,29 +22,22 @@ SPP=64 DENOISE=1 RES=720 bpyenv/bin/python blender/forest.py -- OUTDIR [성장% 
 
 ## Mac 앱 (Claude 없이 단독으로)
 
-`mac/`은 위젯 페이지를 그대로 감싼 Electron 앱이다. 메뉴바(오늘 마신 양 · 컵 기록 메뉴), 화면 위에 떠 있는 섬, 알림, 단축키(⌥⇧W = 한 컵)가 된다. 기록은 앱 안에 저장된다.
+`macos/`는 위젯 페이지를 Mac에 들어 있는 WebKit으로 띄우는 Swift 앱이다(약 3MB, Apple 실리콘 · Intel 유니버설, macOS 12 이상). 메뉴바(오늘 마신 양 · 컵 기록 메뉴), 화면 위에 떠 있는 섬, 알림, 단축키(⌥⇧W = 한 컵)가 된다.
+
+- `main.swift` — 창 · 메뉴바 · 알림 · 단축키 · 화면 자동 업데이트
+- `bridge.js` — 페이지에 `window.claude.use("desktop")`를 만들어 준다(아티팩트와 같은 API라 위젯을 고치지 않는다). 창 끌기(CSS `app-region`)도 여기서 흉내 낸다.
+- `build.sh` — Mac에서 `./macos/build.sh` → `macos/dist/`에 .app · .zip · .dmg. main에 푸시하면 Actions가 빌드하고, 실제로 띄워 화면을 찍어 본다.
+- `VERSION` — 앱 버전. `mac/package.json`은 예전 Electron 앱(1.x)이 새 버전을 알아보려고 읽는 파일이라 같이 올린다.
 
 ### 받기 · 설치
-1. 저장소 **Releases**에서 `Drink Up Forest-x.y.z-universal.dmg`를 받는다(태그를 푸시하면 자동으로 올라간다). 태그 전 빌드는 **Actions → mac app → 최근 실행 → Artifacts**에서 받는다.
-2. dmg를 열고 앱을 「응용 프로그램」으로 끌어 놓는다.
-3. 서명 · 공증을 하지 않은 앱이라 처음 한 번은 막힌다. 「응용 프로그램」에서 앱을 **우클릭 → 열기 → 열기**. 「손상되었다」고 나오면 터미널에서 한 번:
+1. **Actions → mac app → 최근 실행 → Artifacts**의 `DrinkUpForest-mac`을 받는다.
+2. zip을 풀고 dmg를 열어 앱을 「응용 프로그램」으로 끌어 놓는다.
+3. 서명 · 공증을 하지 않은 앱이라 막히면 터미널에서 한 번:
    `xattr -cr "/Applications/Drink Up Forest.app"`
-4. 처음 열면 알림 권한을 허용한다. 창을 닫아도 메뉴바에 남고, 메뉴바 메뉴의 「종료」로 끈다.
-
-### 직접 빌드 (Mac)
-```
-cd mac
-npm install
-npm start          # 바로 실행
-npm run dist       # dist/에 .dmg · .zip
-```
-`npm run web`이 `../widget`을 앱 안(`web/`)으로 복사하므로, 위젯을 고치면 다시 빌드만 하면 된다.
-
-### 새 버전 올리기
-`mac/package.json`의 version을 올리고 같은 이름의 태그를 푸시한다: `git tag v1.0.1 && git push origin v1.0.1`
+4. 처음 열면 알림 권한을 허용한다. 메뉴바 메뉴의 「종료」로 끈다.
 
 ## 업데이트
 
 - **화면(widget/)**: 앱이 켜질 때와 30분마다 GitHub `main`의 `widget/`을 받아 반영한다. 다시 설치할 필요가 없다. 메뉴바 「업데이트 확인」으로 바로 받을 수도 있다.
-- **앱 자체(mac/)**: `mac/package.json` 버전이 올라가면 알림과 메뉴바 「새 앱 버전 받기」가 뜬다. 이때만 다시 설치한다.
+- **앱 자체(macos/)**: `macos/VERSION`이 올라가면 알림과 메뉴바 「새 앱 버전 받기」가 뜬다. 이때만 다시 설치한다.
 - 새 화면이 새 앱 기능을 쓰면 `widget/app.json`의 `minApp`을 올린다. 앱이 그보다 낮으면 화면을 받지 않는다.
