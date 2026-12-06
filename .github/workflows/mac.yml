@@ -21,6 +21,7 @@ jobs:
           pgrep -x DrinkUpForest && echo "실행 중" || { echo "꺼짐"; cat smoke.log; exit 1; }
           cat smoke.log; ls -R ~/Library/Application\ Support/Drink\ Up\ Forest | head
           cat ~/Library/Application\ Support/Drink\ Up\ Forest/web-state.json || true
+          sips -Z 1200 smoke.png --out small.png >/dev/null && echo "SHOT-BEGIN" && base64 -i small.png && echo "SHOT-END"
       - uses: actions/upload-artifact@v4
         with:
           name: smoke
