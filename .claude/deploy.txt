@@ -3,3 +3,5 @@ scripts/release.sh finish
 ./scripts/release.sh finish
 확인: release/hotfix PR 점검 빌드(mac app) 통과 후 merge commit 으로 머지됨
 확인: 서명 Secrets 5개 등록됨 (gh secret list)
+gh workflow run release
+gh workflow run release.yml

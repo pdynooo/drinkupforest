@@ -1,11 +1,25 @@
-# 릴리스: v태그(예: v2.2.0)를 push 하면 Developer ID로 서명 · 공증한 앱을 GitHub Release로 낸다.
+# 릴리스: Developer ID로 서명 · 공증한 앱을 GitHub Release로 낸다. 두 가지로 시작한다(결과는 같다).
+#   1) v태그(예: v2.2.0) push — scripts/release.sh finish 가 한다
+#   2) 수동 실행(Actions → release → Run workflow, 또는 gh workflow run release.yml -f version=2.2.0)
+#      main 을 꺼내 태그 · Release 를 만들고 main 을 develop 에 되돌려 합친다. dry_run 이면 서명 · 공증까지만 해 본다.
 # 사용자 앱은 이 릴리스를 보고 「새 버전 설치」로 바로 업데이트하고, 위젯 화면도 이 태그 기준으로 받는다.
-# 태그는 main 위에 있어야 하고 macos/VERSION · mac/package.json 과 같아야 한다(scripts/release.sh 가 맞춰 준다).
+# 버전은 main 의 macos/VERSION · mac/package.json 과 같아야 한다(scripts/release.sh start 가 맞춰 준다).
 # 필요한 Secrets 5개와 등록 방법: docs/배포.md
 name: release
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "릴리스할 버전 (예: 2.2.2). main 의 macos/VERSION 과 같아야 해요"
+        required: true
+        type: string
+      dry_run:
+        description: "시험만: 서명 · 공증까지만 하고 배포하지 않아요"
+        required: false
+        type: boolean
+        default: false
 permissions:
   contents: write
 concurrency:
@@ -15,11 +29,29 @@ jobs:
   release:
     runs-on: macos-latest
     env:
-      TAG: ${{ github.ref_name }}
+      EVENT: ${{ github.event_name }}
+      INPUT_VERSION: ${{ inputs.version }}
+      DRY_RUN: ${{ inputs.dry_run && 'true' || 'false' }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          ref: ${{ github.event_name == 'workflow_dispatch' && 'main' || github.ref }}
+
+      - name: 릴리스할 버전 정하기
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" = workflow_dispatch ]; then
+            [[ "$INPUT_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::버전은 2.2.2 같은 꼴이어야 해요 (받은 값: $INPUT_VERSION)"; exit 1; }
+            TAG="v$INPUT_VERSION"
+            if [ "$DRY_RUN" != true ] && git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null; then
+              echo "::error::$TAG 는 이미 나간 버전이에요. 다음 버전으로 scripts/release.sh start 부터 해 주세요"; exit 1
+            fi
+          else
+            TAG="$GITHUB_REF_NAME"
+          fi
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
+          echo "릴리스: $TAG (수동 실행: $([ "$EVENT" = workflow_dispatch ] && echo 예 || echo 아니오), 시험만: $DRY_RUN)"
 
       - name: 태그 · 버전 확인
         run: |
@@ -28,7 +60,7 @@ jobs:
           [ "$TAG" = "v$VER" ] || { echo "::error::태그 $TAG 와 macos/VERSION($VER)이 달라요"; exit 1; }
           PKG=$(sed -n -E 's/.*"version": *"([^"]*)".*/\1/p' mac/package.json)
           [ "$PKG" = "$VER" ] || { echo "::error::mac/package.json 버전($PKG)이 $VER 가 아니에요"; exit 1; }
-          git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "::error::태그가 main 에 없는 커밋에 달렸어요"; exit 1; }
+          git merge-base --is-ancestor HEAD origin/main || { echo "::error::main 에 없는 커밋이에요. release/hotfix PR 을 main 에 머지했는지 봐 주세요"; exit 1; }
           echo "VER=$VER" >> "$GITHUB_ENV"
 
       - name: 업데이트 시험
@@ -98,16 +130,38 @@ jobs:
           xcrun stapler validate "$DMG"
 
       - name: 릴리스 올리기
+        if: env.DRY_RUN != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          SHA=$(git rev-parse HEAD)
           cd macos/dist
           # 앱 안 업데이트는 DrinkUpForest-mac.zip 을 찾는다(main.swift UPDATE_ASSET). 이름을 바꾸지 말 것
           cp "DrinkUpForest-$VER.zip" DrinkUpForest-mac.zip
           cp "DrinkUpForest-$VER.dmg" DrinkUpForest.dmg
+          if [ "$EVENT" = workflow_dispatch ]; then TARGET=(--target "$SHA"); else TARGET=(--verify-tag); fi
           gh release create "$TAG" DrinkUpForest-mac.zip DrinkUpForest.dmg -R "$GITHUB_REPOSITORY" \
-            --title "Drink Up Forest $VER" --generate-notes --verify-tag
+            --title "Drink Up Forest $VER" --generate-notes "${TARGET[@]}"
+
+      - name: main 을 develop 에 되돌려 합치기 (수동 실행일 때)
+        if: github.event_name == 'workflow_dispatch' && env.DRY_RUN != 'true'
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin develop
+          git checkout -B develop origin/develop
+          if git merge-base --is-ancestor origin/main develop; then echo "develop 에 이미 들어 있어요"; exit 0; fi
+          git merge --no-ff origin/main -m "chore: $VER 릴리스를 develop 에 합침" \
+            || { echo "::error::main → develop 병합 충돌. 릴리스는 나갔어요. 충돌을 손으로 풀어 develop 에 push 해 주세요"; exit 1; }
+          git push origin develop
+
+      - name: 시험 실행 결과 (dry_run)
+        if: env.DRY_RUN == 'true'
+        run: |
+          echo "시험만 했어요: $TAG 서명 · 공증 통과. 태그 · Release 는 만들지 않았어요."
+          ls -la macos/dist
 
       - name: 키체인 지우기
         if: always()
