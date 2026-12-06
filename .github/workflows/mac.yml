@@ -37,4 +37,7 @@ jobs:
         working-directory: .
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "${GITHUB_REF_NAME}" mac/dist/*.dmg mac/dist/*.zip --title "Drink Up Forest ${GITHUB_REF_NAME}" --notes "Mac 앱(유니버설: Apple 실리콘 · Intel). 설치 방법은 README 참고."
+        run: |
+          gh release create "${GITHUB_REF_NAME}" mac/dist/*.dmg mac/dist/*.zip \
+            --title "Drink Up Forest ${GITHUB_REF_NAME}" \
+            --notes "Mac 앱 (유니버설 - Apple 실리콘, Intel). 설치 방법은 README 참고."
