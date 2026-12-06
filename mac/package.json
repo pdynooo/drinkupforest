@@ -1,5 +1,5 @@
 {
   "name": "drinkupforest",
-  "version": "2.2.0",
+  "version": "2.2.1",
   "description": "예전 Electron 앱(1.x)이 새 버전을 알아보려고 읽는 파일. 실제 앱은 macos/ — 버전은 macos/VERSION과 같이 올린다."
 }
