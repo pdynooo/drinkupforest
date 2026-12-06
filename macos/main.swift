@@ -157,6 +157,12 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRepl
     decisionHandler(.allow)
   }
   func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { load() }
+  // 점검용: 환경 변수 DUFA_SMOKE_JS가 있으면 페이지가 뜬 뒤 실행한다(빌드 점검에서 카드 창을 띄워 볼 때)
+  func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+    if let js = ProcessInfo.processInfo.environment["DUFA_SMOKE_JS"] {
+      DispatchQueue.main.asyncAfter(deadline: .now() + 1) { webView.evaluateJavaScript(js, completionHandler: nil) }
+    }
+  }
 
   func callback(_ id: String) {
     web.evaluateJavaScript("window.__dufaCallback && window.__dufaCallback(\(jsString(id)))", completionHandler: nil)
@@ -184,7 +190,7 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRepl
       let on = args.first as? Bool ?? true
       win.collectionBehavior = on ? [.canJoinAllSpaces, .fullScreenAuxiliary] : [.managed]
       replyHandler(nil, nil)
-    case "win:glass": setGlass(o); replyHandler(nil, nil)
+    case "win:glass": replyHandler(setGlass(o), nil)
     case "drag:over": web.dragOver = args.first as? Bool ?? false; replyHandler(nil, nil)
     case "notify": notify(title: o["title"] as? String ?? "물 마실 시간", body: o["body"] as? String ?? ""); replyHandler(nil, nil)
     case "shortcut":
@@ -217,12 +223,33 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRepl
     for k in ["frame", "transparent", "dragHeight"] { if let v = o[k] { applied[k] = v } }
   }
 
-  func setGlass(_ o: [String: Any]) {
+  // 유리 배경. macOS 26 이상이면 시스템 리퀴드 글래스(NSGlassEffectView), 아니면 흐림 효과(NSVisualEffectView)
+  var liquid: NSView?
+  func setGlass(_ o: [String: Any]) -> String {
     let on = o["on"] as? Bool ?? false
-    glass.isHidden = !on
-    guard on else { return }
     let inset = num(o["inset"]) ?? 8, r = num(o["radius"]) ?? 19
-    glass.frame = glass.superview!.bounds.insetBy(dx: inset, dy: inset)
+    let dark = o["dark"] as? Bool ?? false
+    let frame = glass.superview!.bounds.insetBy(dx: inset, dy: inset)
+#if compiler(>=6.2)
+    if #available(macOS 26.0, *) {
+      glass.isHidden = true
+      if liquid == nil {
+        let g = NSGlassEffectView(frame: frame)
+        g.autoresizingMask = [.width, .height]
+        glass.superview!.addSubview(g, positioned: .below, relativeTo: web)
+        liquid = g
+      }
+      let g = liquid as! NSGlassEffectView
+      g.isHidden = !on
+      g.frame = frame
+      g.cornerRadius = r
+      g.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+      return on ? "liquid" : "off"
+    }
+#endif
+    glass.isHidden = !on
+    guard on else { return "off" }
+    glass.frame = frame
     let edge = r * 2 + 1
     let mask = NSImage(size: NSSize(width: edge, height: edge), flipped: false) { rect in
       NSColor.black.setFill(); NSBezierPath(roundedRect: rect, xRadius: r, yRadius: r).fill(); return true
@@ -230,7 +257,8 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRepl
     mask.capInsets = NSEdgeInsets(top: r, left: r, bottom: r, right: r)
     mask.resizingMode = .stretch
     glass.maskImage = mask
-    if let d = o["dark"] as? Bool { glass.appearance = NSAppearance(named: d ? .vibrantDark : .vibrantLight) }
+    glass.appearance = NSAppearance(named: dark ? .vibrantDark : .vibrantLight)
+    return "blur"
   }
 
   // MARK: 메뉴바

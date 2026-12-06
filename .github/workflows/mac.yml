@@ -15,13 +15,23 @@ jobs:
       - run: ./macos/build.sh
       - name: 띄워 보기 (점검용 화면 캡처)
         run: |
-          "macos/dist/Drink Up Forest.app/Contents/MacOS/DrinkUpForest" > smoke.log 2>&1 &
+          sw_vers; xcrun --show-sdk-version; swiftc --version | head -1
+          APP="macos/dist/Drink Up Forest.app/Contents/MacOS/DrinkUpForest"
+          "$APP" > smoke.log 2>&1 &
           sleep 15
           screencapture -x smoke.png || true
           pgrep -x DrinkUpForest && echo "실행 중" || { echo "꺼짐"; cat smoke.log; exit 1; }
-          cat smoke.log; ls -R ~/Library/Application\ Support/Drink\ Up\ Forest | head
+          cat smoke.log
           cat ~/Library/Application\ Support/Drink\ Up\ Forest/web-state.json || true
           sips -Z 1200 smoke.png --out small.png >/dev/null && echo "SHOT-BEGIN" && base64 -i small.png && echo "SHOT-END"
+          # 카드 창(유리 배경): 알록달록한 그림을 뒤에 띄우고 카드로 펼쳐 찍는다
+          pkill -x DrinkUpForest || true; sleep 1
+          open -a Preview macos/test/wall.png; sleep 4
+          DUFA_SMOKE_JS='document.querySelector("#full").click(); setTimeout(()=>document.title=document.body.className,500)' "$APP" > smoke2.log 2>&1 &
+          sleep 15
+          screencapture -x card.png || true
+          cat smoke2.log
+          sips -Z 1200 card.png --out small2.png >/dev/null && echo "CARD-BEGIN" && base64 -i small2.png && echo "CARD-END"
       - uses: actions/upload-artifact@v4
         with:
           name: smoke
