@@ -37,8 +37,9 @@
 
 ## 평소 작업
 1. `git checkout -b feature/<이름> origin/develop`
-2. 고치고 커밋한다. 맥이면 `./macos/build.sh` 로 빌드해 띄워 본다. 앱 코드(`macos/`)를 고쳤으면 시험도 돌린다:
-   `cd macos && mkdir -p build && swiftc -parse-as-library -o build/updater-tests Updater.swift test/UpdaterTests.swift && build/updater-tests`
+2. 고치고 커밋한다. 맥이면 `./macos/build.sh` 로 빌드해 띄워 본다. 시험:
+   - 위젯(`widget/`)을 고쳤으면(맥 · 리눅스 모두): `TZ=Asia/Seoul node --test tests/widget/*.test.mjs`. 위젯의 `// @worktime-start` ~ `// @worktime-end` 블록은 시험이 꺼내 돌리므로 순수 함수만 둔다
+   - 앱 코드(`macos/`)를 고쳤으면(맥): `cd macos && mkdir -p build && swiftc -parse-as-library -o build/updater-tests Updater.swift test/UpdaterTests.swift && build/updater-tests`
 3. push 하고 `develop` 으로 PR 을 연다(`gh pr create --base develop`). 점검 빌드(`mac app`)가 통과하면 머지한다.
 4. `develop` 에 합쳐도 사용자에게는 아직 안 나간다. 내보내려면 「릴리스」.
 

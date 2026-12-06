@@ -53,6 +53,12 @@ body.glass:not(.island) .cup.main{opacity:.9}
 .msg.warn{color:#c0812a}.msg.bad{color:#b2552f}
 .card[data-skin=night] .msg.warn{color:#e6a94f}.card[data-skin=night] .msg.bad{color:#ec7d55}
 .next{margin:2px 20px 0;font-size:12px;color:var(--mute);min-height:18px}
+.work{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:10px 20px 0;padding:6px 6px 6px 14px;background:var(--soft);border-radius:12px;font-size:13px;min-height:44px;word-break:keep-all}
+.work b{font-weight:700;font-variant-numeric:tabular-nums}
+.work small{font-size:12px;color:var(--mute);font-variant-numeric:tabular-nums}
+.work.off b{color:var(--acc)}
+.punch{font:inherit;font-size:13px;font-weight:600;background:var(--ink);color:var(--card);border:0;border-radius:9px;padding:0 14px;height:32px;cursor:pointer;flex:none}
+.work .link{flex:none;padding:6px 8px}
 .cups{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:14px 20px 6px}
 .cup{font:inherit;background:var(--soft);color:var(--ink);border:0;border-radius:12px;height:46px;cursor:pointer;font-size:14px;font-weight:600;font-variant-numeric:tabular-nums}
 .cup.main{background:var(--ink);color:var(--card)}
@@ -76,6 +82,7 @@ body.glass:not(.island) .cup.main{opacity:.9}
 .set label{color:var(--mute)}
 .set input,.set select{font:inherit;font-size:16px;color:var(--ink);background:var(--soft);border:0;border-radius:10px;padding:6px 10px;height:36px;width:100%}
 .two{display:flex;gap:6px;align-items:center;color:var(--mute)}
+.two span{white-space:nowrap;flex:none}
 .seg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;background:var(--soft);padding:3px;border-radius:10px}
 .seg button{font:inherit;font-size:12px;border:0;background:none;color:var(--mute);height:30px;border-radius:8px;cursor:pointer}
 .seg button[aria-pressed=true]{background:var(--card);color:var(--ink);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.08)}
@@ -145,6 +152,7 @@ body.island .isle{display:block}
   <div class="prog"><i id="bar"></i></div>
   <p class="msg" id="msg"></p>
   <p class="next" id="next"></p>
+  <div class="work" id="work"></div>
   <div class="cups" id="cups"></div>
   <div class="row"><span id="count"></span><span class="acts"><button class="link" id="undo" disabled>되돌리기</button><button class="link" id="reset" disabled>초기화</button></span></div>
   <section class="set" id="set" hidden>
@@ -156,7 +164,11 @@ body.island .isle{display:block}
     <div class="two"><input id="sCup" type="number" min="50" max="1000" step="10"><span>ml</span></div>
     <label for="sEvery">알림 간격</label>
     <select id="sEvery"><option value="0">끄기</option><option value="30">30분</option><option value="45">45분</option><option value="60">1시간</option><option value="90">1시간 30분</option><option value="120">2시간</option></select>
-    <label for="sFrom">업무 시간</label>
+    <label for="sWork">근무 시간</label>
+    <div class="two"><input id="sWork" type="number" min="1" max="16" step="0.5"><span>시간</span></div>
+    <label for="sLunch">점심 시간</label>
+    <div class="two"><input id="sLunch" type="number" min="0" max="3" step="0.5"><span>시간</span></div>
+    <label for="sFrom" title="출근 버튼을 누르지 않은 날에 쓰는 업무 시간">기본 업무 시간</label>
     <div class="two"><input id="sFrom" type="number" min="0" max="23"><span>시 ~</span><input id="sTo" type="number" min="1" max="24"><span>시</span></div>
   </section>
   <section class="week"><div class="bars" id="bars"></div></section>
@@ -171,7 +183,7 @@ const store = {
   set(v){ try { localStorage.setItem(KEY, JSON.stringify(v)); } catch {} }
 };
 const dayKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
-let S = store.get({ goal: 2000, cup: 250, every: 60, from: 10, to: 19, pinned: true, skin: "auto", mode: "island", log: {}, last: 0, warned: 0 });
+let S = store.get({ goal: 2000, cup: 250, every: 60, from: 10, to: 19, workH: 8, lunchH: 1, work: null, pinned: true, skin: "auto", mode: "island", log: {}, last: 0, warned: 0 });
 // 하루 목표는 리터 기준(기본 2L). 기록은 컵 단위
 delete S.goalCups;
 const startedAt = Date.now();
@@ -207,13 +219,62 @@ $("#reset").addEventListener("click", () => {
 });
 $("#undo").addEventListener("click", () => { todayLog().pop(); const l = todayLog(); S.last = l.length ? l[l.length - 1].t : 0; save(); });
 
+/* ---------- 출퇴근: 출근 버튼을 누른 날은 그 시각부터 근무 + 점심 시간 뒤가 퇴근 ---------- */
+// 아래 블록은 순수 함수만 둔다. 시험: tests/widget/worktime.test.mjs (node --test)
+// @worktime-start
+const HOUR = 3600000;
+const shiftMs = s => ((+s.workH || 8) + (+(s.lunchH ?? 1) || 0)) * HOUR;
+// 지금 유효한 출근 기록. 오늘 눌렀거나, 전날 눌렀어도 아직 퇴근 전이면(밤샘) 유효하다
+function punchOf(s, now){
+  const w = s.work;
+  if (!w || !w.in) return null;
+  const out = w.in + shiftMs(s);
+  return dayKey(new Date(w.in)) === dayKey(new Date(now)) || now < out ? { in: w.in, out } : null;
+}
+// 물 알림 · 숲 마름 · 「지금쯤이면」이 쓰는 업무 시간. 출근을 안 눌렀으면 설정의 기본 업무 시간
+function workWindow(s, now){
+  const p = punchOf(s, now);
+  if (p) return { from: p.in, to: p.out, punched: true };
+  const from = new Date(now); from.setHours(s.from, 0, 0, 0);
+  const to = new Date(now); to.setHours(s.to, 0, 0, 0);
+  return { from: from.getTime(), to: to.getTime(), punched: false };
+}
+// 퇴근 알림을 지금 보낼지: 출근했고, 퇴근 시각이 지났고, 아직 안 보냈고, 지난 지 3시간 안
+function offDue(s, now){
+  const w = s.work;
+  if (!w || !w.in || w.told) return false;
+  const out = w.in + shiftMs(s);
+  return now >= out && now - out < 3 * HOUR;
+}
+// @worktime-end
+const hm = t => new Date(t).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", hour12: false });
+function punchIn(){
+  S.work = { in: Date.now(), told: false }; S.warned = 0; save();
+  flash(`퇴근 ${hm(S.work.in + shiftMs(S))} (${hm(S.work.in)} 출근)`);
+}
+function punchCancel(){ S.work = null; S.warned = 0; save(); }
+let cancelT = 0, cancelSure = false;
+function renderWork(){
+  const el = $("#work"), now = Date.now(), p = punchOf(S, now);
+  el.classList.toggle("off", !!p && now >= p.out);
+  if (!p) { el.innerHTML = `<span>출근하면 눌러 주세요</span><button class="punch" id="punch">출근</button>`; return; }
+  if (now >= p.out) { el.innerHTML = `<span><b>퇴근 시간이에요</b> <small>(${hm(p.out)})</small></span>`; return; }
+  el.innerHTML = `<span><b>퇴근 ${hm(p.out)}</b> <small>(${hm(p.in)} 출근)</small></span><button class="link${cancelSure ? " sure" : ""}" id="unpunch">${cancelSure ? "한 번 더 누르면 취소" : "출근 취소"}</button>`;
+}
+// 출근 취소도 초기화처럼 한 번 더 눌러야 지운다
+$("#work").addEventListener("click", e => {
+  if (e.target.id === "punch") return punchIn();
+  if (e.target.id !== "unpunch") return;
+  clearTimeout(cancelT);
+  if (!cancelSure) { cancelSure = true; renderWork(); cancelT = setTimeout(() => { cancelSure = false; renderWork(); }, 3000); return; }
+  cancelSure = false; punchCancel();
+});
+
 /* ---------- 시듦: 업무 시간 안에서 마지막 한 잔 뒤 흐른 시간 ---------- */
 const interval = () => +S.every || 60;
 function dryMinutes(now = Date.now()){
-  const from = new Date(now); from.setHours(S.from, 0, 0, 0);
-  const to = new Date(now); to.setHours(S.to, 0, 0, 0);
-  const start = Math.max(S.last && dayKey(new Date(S.last)) === dayKey() ? S.last : 0, from.getTime());
-  const end = Math.min(now, to.getTime());
+  const win = workWindow(S, now);
+  const start = Math.max(S.last || 0, win.from), end = Math.min(now, win.to);
   return Math.max(0, (end - start) / 60000);
 }
 // 0: 싱싱 ~ 1: 바싹 마름. 간격만큼은 봐주고, 그 뒤 간격의 3배 동안 서서히 마른다
@@ -257,8 +318,8 @@ function message(t, g, w){
   if (st) return STAGES[st];
   if (t >= g) return [0, "오늘 목표를 채웠어요. 숲이 다 자랐어요", ""];
   if (!t) return [0, "첫 컵으로 숲에 씨앗을 심어요", ""];
-  const h = new Date().getHours() + new Date().getMinutes() / 60, span = Math.max(1, S.to - S.from);
-  const expect = clamp((h - S.from) / span);
+  const win = workWindow(S, Date.now());
+  const expect = clamp((Date.now() - win.from) / Math.max(HOUR, win.to - win.from));
   if (t / g + 0.1 < expect) return [0, `지금쯤이면 ${fmtL(Math.round(g * expect / 50) * 50)}였어요`, ""];
   return [0, `${fmtC(g - t)} 남았어요`, ""];
 }
@@ -283,7 +344,7 @@ function render(){
   const days = [...Array(7)].map((_, i) => { const d = new Date(); d.setDate(d.getDate() - 6 + i); return d; });
   const max = Math.max(g, ...days.map(d => total(dayKey(d))));
   $("#bars").innerHTML = days.map((d, i) => { const v = total(dayKey(d)); return `<div class="b ${i === 6 ? "today" : ""}" title="${fmtC(v)}"><i class="${v >= g ? "ok" : ""}" style="height:${Math.max(6, v / max * 34)}px"></i><em>${"일월화수목금토"[d.getDay()]}</em></div>`; }).join("");
-  renderNext(); updateTray();
+  renderNext(); renderWork(); updateTray();
 }
 $("#sip").addEventListener("click", () => drink(+S.cup));
 function setMode(m){ S.mode = m; store.set(S); lastTray = ""; render(); if (desktop?.window && document.body.classList.contains("app")) applyWindow(); (m === "island" ? $("#sip") : $("#mini")).focus(); }
@@ -293,12 +354,11 @@ $("#cups").addEventListener("click", e => { const b = e.target.closest("[data-ml
 
 function nextAt(){
   if (!+S.every || total() >= S.goal) return null;
-  const now = Date.now(), to = new Date(); to.setHours(S.to, 0, 0, 0);
+  const now = Date.now(), win = workWindow(S, now);
   const left = interval() - dryMinutes(now);
   const t = new Date(now + Math.max(0, left) * 60000);
-  const from = new Date(); from.setHours(S.from, 0, 0, 0);
-  if (now < from.getTime()) return new Date(from.getTime() + interval() * 60000);
-  return t < to ? t : null;
+  if (now < win.from) return new Date(win.from + interval() * 60000);
+  return t.getTime() < win.to ? t : null;
 }
 function renderNext(){
   if (!+S.every) { $("#next").textContent = "알림 꺼짐"; return; }
@@ -310,6 +370,12 @@ function renderNext(){
 // 알림: 간격이 지났을 때 한 번, 그 뒤로 시듦 단계가 올라갈 때마다 한 번씩
 function check(){
   render();
+  if (offDue(S, Date.now())) {
+    S.work.told = true; store.set(S);
+    const body = `퇴근 시간이에요. 오늘 물 ${fmtL(total())} / ${fmtL(S.goal)}`;
+    if (notifOn) desktop.notification.show({ body }).catch(console.error);
+    flash("퇴근 시간이에요"); render();
+  }
   if (!+S.every || total() >= S.goal) return;
   const due = dryMinutes() >= interval(), st = stageOf(wilt());
   const level = due ? 1 + st : 0;
@@ -341,7 +407,7 @@ new MutationObserver(render).observe(document.documentElement, { attributes: tru
 $("#gear").addEventListener("click", () => { const s = $("#set"); s.hidden = !s.hidden; $("#gear").setAttribute("aria-expanded", !s.hidden); $("#gear").setAttribute("aria-pressed", !s.hidden); });
 const bind = (id, k) => { const el = $(id); el.value = S[k]; el.addEventListener("change", () => { const v = +el.value; if (isNaN(v) || v < +el.min || v > +el.max) { el.value = S[k]; return; } S[k] = v; S.warned = 0; save(); }); };
 // 목표는 리터로 입력받아 ml로 저장
-{ const el = $("#sGoal"); el.value = S.goal / 1000; el.addEventListener("change", () => { const v = +el.value; if (isNaN(v) || v < .5 || v > 5) { el.value = S.goal / 1000; return; } S.goal = Math.round(v * 1000); S.warned = 0; save(); }); } bind("#sCup", "cup"); bind("#sEvery", "every"); bind("#sFrom", "from"); bind("#sTo", "to");
+{ const el = $("#sGoal"); el.value = S.goal / 1000; el.addEventListener("change", () => { const v = +el.value; if (isNaN(v) || v < .5 || v > 5) { el.value = S.goal / 1000; return; } S.goal = Math.round(v * 1000); S.warned = 0; save(); }); } bind("#sCup", "cup"); bind("#sEvery", "every"); bind("#sFrom", "from"); bind("#sTo", "to"); bind("#sWork", "workH"); bind("#sLunch", "lunchH");
 
 /* ---------- 데스크톱 앱 ---------- */
 function drawIcon(size, bw){
@@ -396,7 +462,10 @@ function updateTray(){
   if (!trayOn) return;
   const t = total(), st = stageOf(wilt());
   const title = `${fmtL(t)} / ${fmtL(S.goal)}${st >= 2 ? " · 가뭄" : ""}`;
-  const sig = title + S.cup + S.pinned + S.mode;
+  const now = Date.now(), p = punchOf(S, now);
+  const workItem = !p ? { label: "출근했어요", click: punchIn }
+    : { label: now >= p.out ? `퇴근 시간이에요 (${hm(p.out)})` : `퇴근 ${hm(p.out)} (${hm(p.in)} 출근)`, enabled: false };
+  const sig = title + S.cup + S.pinned + S.mode + workItem.label;
   if (sig === lastTray) return; lastTray = sig;
   desktop.tray.set({
     icon: trayPng ||= sproutIcon(64, "#000").toDataURL("image/png"), title, toolTip: "오늘 마신 물",
@@ -404,6 +473,8 @@ function updateTray(){
       { label: "한 컵 마셨어요", click: () => drink(S.cup) },
       { label: "+½컵", click: () => drink(Math.round(S.cup / 2)) },
       { label: "+2컵", click: () => drink(S.cup * 2) },
+      { type: "separator" },
+      workItem,
       { type: "separator" },
       { label: "위젯 보이기", click: () => desktop.window.show() },
       { label: "위젯 숨기기", click: () => desktop.window.hide() },
@@ -442,7 +513,7 @@ const note = html => { $("#note").innerHTML = html; };
 function grant(st){
   if (st.overlay === "granted") applyWindow();
   if (st["menu-bar"] === "granted") { trayOn = true; lastTray = ""; updateTray(); }
-  if (st.notifications === "granted") notifOn = true;
+  if (st.notifications === "granted") { notifOn = true; check(); }   // 앱이 꺼져 있는 동안 지난 퇴근 시각도 알린다
   if (st.shortcuts === "granted") desktop.globalShortcut.register("Alt+Shift+W", () => drink(+S.cup)).catch(console.error);
 }
 async function setupApp(){
