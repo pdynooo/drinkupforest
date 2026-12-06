@@ -27,11 +27,13 @@
 
 | 브랜치 | 쓰임 | 직접 push |
 |---|---|---|
-| `main` | 사용자에게 나간 버전만. release · hotfix PR 로만 바뀐다 | 하지 않는다 |
+| `main` | 사용자에게 나간 버전만. release · hotfix PR 로만 바뀐다(예외: 아래) | 하지 않는다 |
 | `develop` | 다음 릴리스를 모으는 곳 | PR 로 합친다 |
 | `feature/<짧은-이름>` | 기능 · 수정 작업. `develop` 에서 만든다 | 한다 |
 | `release/X.Y.Z` | 릴리스 준비. 버전 파일만 바꾼다 | 버전 외에 손대지 않는다 |
 | `hotfix/X.Y.Z` | 나간 버전의 급한 수정. `main` 에서 만든다 | 한다 |
+
+예외 — 문서 · CI 만 바뀐 `develop` 을 `main` 에 합치기: `git diff --name-only origin/main...origin/develop -- macos widget mac/package.json` 이 비어 있을 때만, `develop` → `main` PR 을 merge commit 으로 머지하고 `develop` 을 `main` 으로 맞춘다(`git push origin origin/main:develop`). 버전 · 태그는 그대로라 사용자에게 아무것도 나가지 않는다. 워크플로 수동 실행 버튼처럼 `main` 에 있어야 하는 것을 미리 넣을 때 쓴다.
 
 ## 평소 작업
 1. `git checkout -b feature/<이름> origin/develop`
