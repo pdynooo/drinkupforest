@@ -1,7 +1,7 @@
 {
   "name": "drinkupforest",
   "productName": "Drink Up Forest",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "물을 마실수록 자라는 섬 숲 — 메뉴바 · 화면 위 물 마시기 위젯",
   "main": "main.js",
   "private": true,

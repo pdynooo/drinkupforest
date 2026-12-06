@@ -3,14 +3,14 @@ const { app, BrowserWindow, Tray, Menu, nativeImage, Notification, globalShortcu
 const path = require("path");
 
 let win = null, tray = null;
-const applied = { frame: false, transparent: true, alwaysOnTop: true, hasShadow: false, resizable: true, width: 300, height: 260, minWidth: 180, minHeight: 160 };
+const applied = { frame: false, transparent: true, alwaysOnTop: true, hasShadow: false, resizable: false, width: 84, height: 72, minWidth: 60, minHeight: 50 };
 
 function createWindow() {
   const { workArea } = screen.getPrimaryDisplay();
   win = new BrowserWindow({
     width: applied.width, height: applied.height, minWidth: applied.minWidth, minHeight: applied.minHeight,
     x: workArea.x + workArea.width - applied.width - 24, y: workArea.y + workArea.height - applied.height - 24,
-    frame: false, transparent: true, hasShadow: false, alwaysOnTop: true, resizable: true,
+    frame: false, transparent: true, hasShadow: false, alwaysOnTop: true, resizable: false,
     fullscreenable: false, backgroundColor: "#00000000", titleBarStyle: "customButtonsOnHover",
     webPreferences: { preload: path.join(__dirname, "preload.js"), contextIsolation: true, sandbox: false }
   });

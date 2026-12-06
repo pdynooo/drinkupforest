@@ -87,10 +87,15 @@ body.app .card{width:100%;height:100%;overflow:auto}
 /* 섬만 띄우기: 카드 없이 투명한 창에 섬만 */
 .isle{display:none}
 body.island{padding:0}
-body.island .card{background:transparent;box-shadow:none;width:min(320px,100%);overflow:visible}
+/* 섬 크기: 평소(full)와, 마신 뒤 · 할 일 없을 때 접히는 작은 아이콘(mini) */
+body.island .card{--isw:224px;--ish:196px;background:transparent;box-shadow:none;width:var(--isw);overflow:visible;transition:width .35s ease}
+body.island.mini .card{--isw:84px;--ish:72px}
 body.island .card>:not(.hero){display:none}
-body.island .hero{height:280px;margin:0;border-radius:0;background:none;overflow:visible}
+body.island .hero{height:var(--ish);margin:0;border-radius:0;background:none;overflow:visible;transition:height .35s ease}
+body.app.island .card{width:100%}
 body.app.island .hero{height:100%}
+body.mini .grip,body.mini .pill{display:none}
+body.mini .sip{inset:0;border-radius:30%}
 body.island .isle{display:block}
 .sip{position:absolute;left:14%;right:14%;top:16%;bottom:14%;border:0;background:none;border-radius:40%;cursor:pointer;padding:0}
 .grip{position:absolute;inset:0 0 auto 0;height:34px;display:flex;align-items:center;justify-content:center;gap:6px;app-region:drag;-webkit-app-region:drag}
@@ -175,7 +180,19 @@ function drink(ml){
   flash(`+${fmtC(ml)} · ${fmtL(total())} / ${fmtL(S.goal)}`);
 }
 let flashT = 0, flashing = false;
-function flash(text){ const p = $("#pill"); flashing = true; p.textContent = text; p.classList.add("show"); clearTimeout(flashT); flashT = setTimeout(() => { flashing = false; p.classList.remove("show"); render(); }, 1600); }
+/* 접기 · 펼치기: 마우스를 올리거나, 마실 때가 됐거나, 방금 마셔서 반응을 보여 줄 때만 펼친다 */
+let compact = true, hovering = false, collapseT = 0;
+const alertActive = () => !!+S.every && total() < S.goal && dryMinutes() >= interval();
+function updateSize(){
+  const want = S.mode === "island" && !hovering && !flashing && !alertActive();
+  document.body.classList.toggle("mini", want);
+  if (want === compact) return;
+  compact = want;
+  if (desktop?.window && document.body.classList.contains("app")) applyWindow();
+}
+$("#card").addEventListener("mouseenter", () => { hovering = true; clearTimeout(collapseT); updateSize(); });
+$("#card").addEventListener("mouseleave", () => { clearTimeout(collapseT); collapseT = setTimeout(() => { hovering = false; updateSize(); }, 1200); });
+function flash(text){ const p = $("#pill"); flashing = true; p.textContent = text; p.classList.add("show"); clearTimeout(flashT); flashT = setTimeout(() => { flashing = false; p.classList.remove("show"); render(); }, 2200); updateSize(); }
 // 초기화: 실수로 지우지 않게 한 번 더 눌러야 지운다
 let resetT = 0;
 $("#reset").addEventListener("click", () => {
@@ -261,7 +278,7 @@ function render(){
   const days = [...Array(7)].map((_, i) => { const d = new Date(); d.setDate(d.getDate() - 6 + i); return d; });
   const max = Math.max(g, ...days.map(d => total(dayKey(d))));
   $("#bars").innerHTML = days.map((d, i) => { const v = total(dayKey(d)); return `<div class="b ${i === 6 ? "today" : ""}" title="${fmtC(v)}"><i class="${v >= g ? "ok" : ""}" style="height:${Math.max(6, v / max * 34)}px"></i><em>${"일월화수목금토"[d.getDay()]}</em></div>`; }).join("");
-  renderNext(); updateTray();
+  renderNext(); updateTray(); updateSize();
 }
 $("#sip").addEventListener("click", () => drink(+S.cup));
 function setMode(m){ S.mode = m; store.set(S); lastTray = ""; render(); if (desktop?.window && document.body.classList.contains("app")) applyWindow(); (m === "island" ? $("#sip") : $("#mini")).focus(); }
@@ -347,24 +364,25 @@ function dockIcon(){
     im.src = frameSrc(100, 0);
   });
 }
-// 메뉴바 새싹: 가운데 줄기 하나, 양쪽으로 통통한 떡잎 두 장 (오른쪽이 조금 크다)
+// 메뉴바 새싹: 짧고 굵은 줄기에 동글동글 통통한 떡잎 두 장 (오른쪽이 조금 크다)
 function sproutIcon(size, col){
   const c = document.createElement("canvas"); c.width = c.height = size;
   const g = c.getContext("2d"), s = size / 64;
   g.fillStyle = col; g.strokeStyle = col; g.lineCap = "round";
-  // 줄기
-  g.lineWidth = 5.5 * s;
-  g.beginPath(); g.moveTo(32 * s, 58 * s); g.quadraticCurveTo(31 * s, 42 * s, 33 * s, 30 * s); g.stroke();
-  // 잎: 밑동(bx,by)에서 끝(tx,ty)까지 볼록한 잎
+  // 줄기: 짧고 굵게
+  g.lineWidth = 8 * s;
+  g.beginPath(); g.moveTo(32 * s, 55 * s); g.quadraticCurveTo(31.5 * s, 48 * s, 32 * s, 41 * s); g.stroke();
+  // 잎: 밑동(bx,by) → 끝(tx,ty). 끝 쪽이 더 불룩한 통통한 물방울 모양
   const leaf = (bx, by, tx, ty, w) => {
-    const mx = (bx + tx) / 2, my = (by + ty) / 2, dx = tx - bx, dy = ty - by, L = Math.hypot(dx, dy), nx = -dy / L, ny = dx / L;
+    const dx = tx - bx, dy = ty - by, L = Math.hypot(dx, dy), nx = -dy / L, ny = dx / L;
+    const P = (t, k) => [(bx + dx * t + nx * k) * s, (by + dy * t + ny * k) * s];
     g.beginPath(); g.moveTo(bx * s, by * s);
-    g.quadraticCurveTo((mx + nx * w) * s, (my + ny * w) * s, tx * s, ty * s);
-    g.quadraticCurveTo((mx - nx * w) * s, (my - ny * w) * s, bx * s, by * s);
+    g.bezierCurveTo(...P(.15, w * .9), ...P(.75, w * 1.15), ...P(1, 0));
+    g.bezierCurveTo(...P(.75, -w * 1.15), ...P(.15, -w * .9), bx * s, by * s);
     g.fill();
   };
-  leaf(32, 33, 8, 20, 13);     // 왼쪽 잎
-  leaf(33, 31, 58, 12, 15);    // 오른쪽 잎
+  leaf(31, 42, 4, 27, 12.5);     // 왼쪽 잎
+  leaf(33, 41, 61, 20, 14);      // 오른쪽 잎
   return c;
 }
 let trayPng = null;
@@ -389,7 +407,7 @@ function updateTray(){
   }).catch(err => { trayOn = false; console.error(err); });
 }
 const winOpts = () => S.mode === "island"
-  ? { frame: false, transparent: true, alwaysOnTop: S.pinned, dragHeight: 0, hasShadow: false, resizable: true, width: 300, height: 260, minWidth: 180, minHeight: 160 }
+  ? { frame: false, transparent: true, alwaysOnTop: S.pinned, dragHeight: 0, hasShadow: false, resizable: false, ...(compact ? { width: 84, height: 72 } : { width: 210, height: 184 }), minWidth: 60, minHeight: 50 }
   : { frame: false, transparent: true, alwaysOnTop: S.pinned, dragHeight: 0, hasShadow: false, resizable: true, width: 356, height: 600, minWidth: 300, minHeight: 300 };
 async function applyWindow(){
   const want = winOpts();
