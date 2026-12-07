@@ -7,4 +7,4 @@ dependencyResolutionManagement {
     repositories { google(); mavenCentral() }
 }
 rootProject.name = "drinkupforest"
-include(":core", ":common", ":phone")
+include(":core", ":common", ":phone", ":wear")

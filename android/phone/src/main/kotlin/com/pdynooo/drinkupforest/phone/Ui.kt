@@ -93,6 +93,9 @@ private fun toneColor(t: Tone, dark: Boolean) = when (t) {
     Tone.WARN -> if (dark) Color(0xFFE6A94F) else Color(0xFFC0812A)
     Tone.BAD -> if (dark) Color(0xFFEC7D55) else Color(0xFFB2552F)
 }
+// 한국어 문구는 낱말 중간에서 끊지 않는다(안드로이드 13 이상)
+private val KoreanBreak = androidx.compose.ui.text.style.LineBreak(androidx.compose.ui.text.style.LineBreak.Strategy.Balanced,
+    androidx.compose.ui.text.style.LineBreak.Strictness.Normal, androidx.compose.ui.text.style.LineBreak.WordBreak.Phrase)
 private val hm = SimpleDateFormat("HH:mm", Locale.KOREA)
 private fun hm(t: Long) = hm.format(Date(t))
 
@@ -108,7 +111,8 @@ fun ForestApp(repo: Repo, signIn: () -> Unit, background: (() -> Unit) -> Unit) 
     val t = remember(version, now) { System.currentTimeMillis() }
     val s = remember(version, now) { repo.state }
 
-    MaterialTheme(colorScheme = if (dark) Dark else Light) {
+    MaterialTheme(colorScheme = if (dark) Dark else Light,
+        typography = androidx.compose.material3.Typography().let { t -> t.copy(bodyLarge = t.bodyLarge.copy(lineBreak = KoreanBreak), bodyMedium = t.bodyMedium.copy(lineBreak = KoreanBreak), labelLarge = t.labelLarge.copy(lineBreak = KoreanBreak)) }) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Column(Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Forest(s, t, dark)
