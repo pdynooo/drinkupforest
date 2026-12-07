@@ -71,6 +71,9 @@ import com.pdynooo.drinkupforest.core.half
 import com.pdynooo.drinkupforest.core.message
 import com.pdynooo.drinkupforest.core.nextAt
 import com.pdynooo.drinkupforest.core.punchOf
+import com.pdynooo.drinkupforest.core.SOON
+import com.pdynooo.drinkupforest.core.fmtDur
+import com.pdynooo.drinkupforest.core.overtimeMs
 import com.pdynooo.drinkupforest.core.shiftMs
 import com.pdynooo.drinkupforest.core.stageOf
 import com.pdynooo.drinkupforest.core.today
@@ -205,12 +208,29 @@ private fun WorkCard(repo: Repo, s: AppState, now: Long) {
                 Button({ repo.punchIn() }) { Text("출근했어요") }
             }
         } else {
+            val ot = overtimeMs(s, now)
+            val near = !p.done && now >= p.plan - SOON
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("퇴근 ${hm(p.out)}", fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
-                    Text("${hm(p.`in`)} 출근" + if (now >= p.out) " · 퇴근 시간이 지났어요" else "", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+                    val head = when { p.done -> "퇴근 ${hm(p.out)}"; now >= p.plan -> "퇴근 시간이에요"; near -> "곧 퇴근 ${hm(p.plan)}"
+                        (s.work?.ext ?: 0) > 0 -> "야근 · 퇴근 ${hm(p.plan)}"; else -> "퇴근 ${hm(p.plan)}" }
+                    Text(head, fontWeight = FontWeight.SemiBold, fontSize = 18.sp, color = if (near) MaterialTheme.colorScheme.primary else Color.Unspecified)
+                    val sub = when { ot >= 60_000 -> "${hm(p.`in`)} 출근 (야근 ${fmtDur(ot)})"; else -> "${hm(p.`in`)} 출근" }
+                    Text(sub, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
                 }
-                TextButton({ if (sure) { repo.punchCancel(); sure = false } else sure = true }) { Text(if (sure) "한 번 더 누르면 취소" else "출근 취소") }
+                when {
+                    // 퇴근한 뒤: 잘못 눌렀으면 되돌린다
+                    p.done -> TextButton({ if (sure) { repo.unpunchOut(); sure = false } else sure = true }) { Text(if (sure) "한 번 더 누르면 취소" else "퇴근 취소") }
+                    // 10분 전부터: 야근 · 퇴근
+                    near -> Row {
+                        TextButton({ repo.overtime() }) { Text("야근") }
+                        Button({ repo.punchOut() }) { Text("퇴근") }
+                    }
+                    else -> Row(verticalAlignment = Alignment.CenterVertically) {
+                        if ((s.work?.ext ?: 0) == 0L) TextButton({ if (sure) { repo.punchCancel(); sure = false } else sure = true }) { Text(if (sure) "한 번 더 누르면 취소" else "출근 취소") }
+                        OutlinedButton({ repo.punchOut() }) { Text("퇴근") }
+                    }
+                }
             }
         }
     }

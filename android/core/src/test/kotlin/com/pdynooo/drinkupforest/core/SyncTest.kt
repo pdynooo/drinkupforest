@@ -58,6 +58,11 @@ class SyncTest {
         assertNull(validWork(Json.parseToJsonElement("""{"in":"x"}""")))
         assertNull(validWork(null))
         assertEquals(Work(T, false), validWork(workJson(Work(T, false)) as JsonObject))
+        // 퇴근 · 야근(#23): 위젯 sync.test.mjs 와 같은 값
+        assertEquals(Work(T, false, true, HOUR, T + 5), validWork(Json.parseToJsonElement("""{"in":$T,"out":${T + 5},"ext":$HOUR,"soon":1}""")))
+        assertEquals(Work(T), validWork(Json.parseToJsonElement("""{"in":$T,"out":${T - 5},"ext":${99 * HOUR}}""")))
+        val full = Work(T, true, true, 2 * HOUR, T + 9 * HOUR)
+        assertEquals(full, validWork(workJson(full) as JsonObject))
     }
 
     @Test fun `PKCE challenge 는 RFC 7636 부록 B 값과 같다`() {

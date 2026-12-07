@@ -14,14 +14,22 @@ fun dayKey(t: Long, zone: ZoneId = ZoneId.systemDefault()): String = Instant.ofE
 /** 근무 + 점심 시간(ms). 근무가 0 이하면 8시간으로 본다 */
 fun shiftMs(s: AppState): Long = (((if (s.workH > 0) s.workH else 8.0) + maxOf(0.0, s.lunchH)) * HOUR).toLong()
 
-data class Punch(val `in`: Long, val out: Long)
+const val SOON = 10 * 60_000L
 
-/** 지금 유효한 출근 기록. 오늘 눌렀거나, 전날 눌렀어도 아직 퇴근 전이면(밤샘) 유효하다 */
+/** 예정 퇴근 시각: 출근 + 근무 + 점심 + 야근으로 미룬 만큼 */
+fun planOut(s: AppState, w: Work): Long = w.`in` + shiftMs(s) + maxOf(0L, w.ext)
+
+/** out: 실제로 업무가 끝나는 때(퇴근 누른 시각, 아니면 예정 시각), done: 퇴근을 눌렀는지 */
+data class Punch(val `in`: Long, val out: Long, val plan: Long = out, val done: Boolean = false)
+
+/** 지금 유효한 출근 기록. 오늘 눌렀거나, 전날 눌렀어도 아직 퇴근 전이면(밤샘), 오늘 퇴근했으면 유효하다 */
 fun punchOf(s: AppState, now: Long, zone: ZoneId = ZoneId.systemDefault()): Punch? {
     val w = s.work ?: return null
     if (w.`in` <= 0) return null
-    val out = w.`in` + shiftMs(s)
-    return if (dayKey(w.`in`, zone) == dayKey(now, zone) || now < out) Punch(w.`in`, out) else null
+    val plan = planOut(s, w)
+    val today = dayKey(now, zone)
+    val ok = dayKey(w.`in`, zone) == today || (if (w.out != null) dayKey(w.out, zone) == today else now < plan)
+    return if (ok) Punch(w.`in`, w.out ?: plan, plan, w.out != null) else null
 }
 
 data class WorkWindow(val from: Long, val to: Long, val punched: Boolean)
@@ -34,18 +42,47 @@ fun workWindow(s: AppState, now: Long, zone: ZoneId = ZoneId.systemDefault()): W
     return WorkWindow(at(s.from), at(s.to), false)
 }
 
-/** 퇴근 알림을 지금 보낼지: 출근했고, 퇴근 시각이 지났고, 아직 안 보냈고, 지난 지 3시간 안 */
-fun offDue(s: AppState, now: Long): Boolean {
-    val w = s.work ?: return false
-    if (w.`in` <= 0 || w.told) return false
-    val out = w.`in` + shiftMs(s)
-    return now >= out && now - out < 3 * HOUR
+/** 야근 시간: 근무 + 점심이 끝난 뒤로 일한 만큼(퇴근했으면 퇴근 시각까지, 아니면 지금까지) */
+fun overtimeMs(s: AppState, now: Long): Long {
+    val w = s.work ?: return 0
+    if (w.`in` <= 0) return 0
+    return maxOf(0L, (w.out ?: now) - (w.`in` + shiftMs(s)))
 }
 
-/** 퇴근 알림을 걸 시각. 알릴 게 없으면 null */
+/** 「곧 퇴근」 알림(10분 전)을 지금 보낼지 */
+fun soonDue(s: AppState, now: Long): Boolean {
+    val w = s.work ?: return false
+    if (w.`in` <= 0 || w.out != null || w.soon || w.told) return false
+    val plan = planOut(s, w)
+    return now >= plan - SOON && now < plan
+}
+
+/** 「퇴근할까요」 알림(정각)을 지금 보낼지: 출근했고, 퇴근 안 눌렀고, 예정 시각이 지났고, 아직 안 보냈고, 지난 지 3시간 안 */
+fun offDue(s: AppState, now: Long): Boolean {
+    val w = s.work ?: return false
+    if (w.`in` <= 0 || w.out != null || w.told) return false
+    val plan = planOut(s, w)
+    return now >= plan && now - plan < 3 * HOUR
+}
+
+/** 야근: 예정 시각(지났으면 지금)에서 1시간 미룬다. 미룬 시각에 다시 묻는다(10분 전 알림은 다시 안 보낸다) */
+fun withOvertime(s: AppState, now: Long): Work {
+    val w = s.work!!
+    val next = maxOf(planOut(s, w), now) + HOUR
+    return w.copy(ext = next - (w.`in` + shiftMs(s)), told = false, soon = true)
+}
+
+/** 퇴근 알림(10분 전 · 정각)을 걸 시각. 알릴 게 없으면 null */
 fun offAlarmAt(s: AppState, now: Long): Long? {
     val w = s.work ?: return null
-    if (w.`in` <= 0 || w.told) return null
-    val out = w.`in` + shiftMs(s)
-    return if (now - out < 3 * HOUR) out else null
+    if (w.`in` <= 0 || w.out != null || w.told) return null
+    val plan = planOut(s, w)
+    if (now - plan >= 3 * HOUR) return null
+    return if (!w.soon && now < plan - SOON) plan - SOON else plan
+}
+
+/** 「1시간 40분」 · 「35분」. 위젯 fmtDur 와 같다 */
+fun fmtDur(ms: Long): String {
+    val m = Math.round(ms / 60_000.0); val h = m / 60
+    return if (h > 0) "${h}시간" + (if (m % 60 > 0) " ${m % 60}분" else "") else "${m}분"
 }

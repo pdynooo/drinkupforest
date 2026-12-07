@@ -9,7 +9,8 @@ data class Drink(val id: String, val ml: Int, val t: Long, val u: String? = null
 
 /** 출근 기록. in: 출근 버튼을 누른 시각, told: 퇴근 알림을 이미 보냈는지(어느 기기든) */
 @Serializable
-data class Work(val `in`: Long, val told: Boolean = false)
+/** 출근 기록(#23). told: 정각 알림 보냄, soon: 10분 전 알림 보냄, ext: 야근으로 미룬 ms, out: 퇴근 누른 시각 */
+data class Work(val `in`: Long, val told: Boolean = false, val soon: Boolean = false, val ext: Long = 0, val out: Long? = null)
 
 /** 앱 상태. 위젯의 S 와 같은 이름 · 기본값을 쓴다(동기화 · 시험값을 맞추려고) */
 @Serializable

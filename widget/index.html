@@ -59,6 +59,8 @@ body.glass:not(.island) .cup.main{opacity:.9}
 .work.off b{color:var(--acc)}
 .punch{font:inherit;font-size:13px;font-weight:600;background:var(--ink);color:var(--card);border:0;border-radius:9px;padding:0 14px;height:32px;cursor:pointer;flex:none}
 .work .link{flex:none;padding:6px 8px}
+.work .acts{display:flex;align-items:center;gap:2px;flex:none}
+.punch.ghost{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--mute)}
 .cups{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:14px 20px 6px}
 .cup{font:inherit;background:var(--soft);color:var(--ink);border:0;border-radius:12px;height:46px;cursor:pointer;font-size:14px;font-weight:600;font-variant-numeric:tabular-nums}
 .cup.main{background:var(--ink);color:var(--card)}
@@ -227,17 +229,22 @@ $("#reset").addEventListener("click", () => {
 });
 $("#undo").addEventListener("click", () => { markDel(dayKey(), todayLog().pop()); const l = todayLog(); S.last = l.length ? l[l.length - 1].t : 0; save(); });
 
-/* ---------- 출퇴근: 출근 버튼을 누른 날은 그 시각부터 근무 + 점심 시간 뒤가 퇴근 ---------- */
+/* ---------- 출퇴근: 출근 버튼을 누른 날은 그 시각부터 근무 + 점심 시간 뒤가 퇴근. 퇴근 · 야근은 손으로 (#23) ---------- */
 // 아래 블록은 순수 함수만 둔다. 시험: tests/widget/worktime.test.mjs (node --test)
 // @worktime-start
-const HOUR = 3600000;
+// work = { in: 출근 시각, told: 정각 알림 보냄, soon: 10분 전 알림 보냄, ext: 야근으로 미룬 ms, out: 퇴근 누른 시각 | null }
+const HOUR = 3600000, SOON = 10 * 60000;
 const shiftMs = s => ((+s.workH || 8) + (+(s.lunchH ?? 1) || 0)) * HOUR;
-// 지금 유효한 출근 기록. 오늘 눌렀거나, 전날 눌렀어도 아직 퇴근 전이면(밤샘) 유효하다
+// 예정 퇴근 시각: 출근 + 근무 + 점심 + 야근으로 미룬 만큼
+const planOut = (s, w) => w.in + shiftMs(s) + (+w.ext || 0);
+// 지금 유효한 출근 기록. 오늘 눌렀거나, 전날 눌렀어도 아직 퇴근 전이면(밤샘), 오늘 퇴근했으면 유효하다
+// out 은 실제로 업무가 끝나는 때(퇴근 누른 시각, 아니면 예정 시각), done 은 퇴근을 눌렀는지
 function punchOf(s, now){
   const w = s.work;
   if (!w || !w.in) return null;
-  const out = w.in + shiftMs(s);
-  return dayKey(new Date(w.in)) === dayKey(new Date(now)) || now < out ? { in: w.in, out } : null;
+  const plan = planOut(s, w), today = dayKey(new Date(now));
+  const ok = dayKey(new Date(w.in)) === today || (w.out ? dayKey(new Date(w.out)) === today : now < plan);
+  return ok ? { in: w.in, out: w.out || plan, plan, done: !!w.out } : null;
 }
 // 물 알림 · 숲 마름 · 「지금쯤이면」이 쓰는 업무 시간. 출근을 안 눌렀으면 설정의 기본 업무 시간
 function workWindow(s, now){
@@ -247,12 +254,30 @@ function workWindow(s, now){
   const to = new Date(now); to.setHours(s.to, 0, 0, 0);
   return { from: from.getTime(), to: to.getTime(), punched: false };
 }
-// 퇴근 알림을 지금 보낼지: 출근했고, 퇴근 시각이 지났고, 아직 안 보냈고, 지난 지 3시간 안
+// 야근 시간: 근무 + 점심이 끝난 뒤로 일한 만큼(퇴근했으면 퇴근 시각까지, 아니면 지금까지)
+function overtimeMs(s, now){
+  const w = s.work;
+  if (!w || !w.in) return 0;
+  return Math.max(0, (w.out || now) - (w.in + shiftMs(s)));
+}
+// 「곧 퇴근」 알림(10분 전)을 지금 보낼지
+function soonDue(s, now){
+  const w = s.work;
+  if (!w || !w.in || w.out || w.soon || w.told) return false;
+  const plan = planOut(s, w);
+  return now >= plan - SOON && now < plan;
+}
+// 「퇴근할까요」 알림(정각)을 지금 보낼지: 출근했고, 퇴근 안 눌렀고, 예정 시각이 지났고, 아직 안 보냈고, 지난 지 3시간 안
 function offDue(s, now){
   const w = s.work;
-  if (!w || !w.in || w.told) return false;
-  const out = w.in + shiftMs(s);
-  return now >= out && now - out < 3 * HOUR;
+  if (!w || !w.in || w.out || w.told) return false;
+  const plan = planOut(s, w);
+  return now >= plan && now - plan < 3 * HOUR;
+}
+// 야근: 예정 시각(지났으면 지금)에서 1시간 미룬다. 미룬 시각에 다시 묻는다(10분 전 알림은 다시 안 보낸다)
+function withOvertime(s, now){
+  const w = s.work, base = w.in + shiftMs(s), next = Math.max(planOut(s, w), now) + HOUR;
+  return { ...w, ext: next - base, told: false, soon: true };
 }
 // @worktime-end
 const hm = t => new Date(t).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", hour12: false });
@@ -261,21 +286,46 @@ function punchIn(){
   flash(`퇴근 ${hm(S.work.in + shiftMs(S))} (${hm(S.work.in)} 출근)`);
 }
 function punchCancel(){ S.work = null; S.warned = 0; save(); markSettings(); }
-let cancelT = 0, cancelSure = false;
+function punchOut(){
+  if (!S.work || S.work.out) return;
+  S.work = { ...S.work, out: Date.now() }; save(); markSettings();
+  const ot = overtimeMs(S, S.work.out);
+  flash(`퇴근 ${hm(S.work.out)}${ot >= 60000 ? ` (야근 ${fmtDur(ot)})` : ""}`);
+}
+function overtime(){
+  if (!S.work || S.work.out) return;
+  S.work = withOvertime(S, Date.now()); save(); markSettings();
+  flash(`야근: 퇴근 ${hm(planOut(S, S.work))}에 다시 물어볼게요`);
+}
+function unpunchOut(){ if (S.work?.out) { S.work = { ...S.work, out: null, told: true, soon: true }; save(); markSettings(); } }
+const fmtDur = ms => { const m = Math.round(ms / 60000), h = Math.floor(m / 60); return h ? `${h}시간${m % 60 ? ` ${m % 60}분` : ""}` : `${m}분`; };
+let cancelT = 0, cancelSure = "";
+// 취소(출근 · 퇴근)는 초기화처럼 한 번 더 눌러야 지운다
+const sureBtn = (id, label) => `<button class="link${cancelSure === id ? " sure" : ""}" id="${id}">${cancelSure === id ? "한 번 더 누르면 취소" : label}</button>`;
 function renderWork(){
   const el = $("#work"), now = Date.now(), p = punchOf(S, now);
-  el.classList.toggle("off", !!p && now >= p.out);
+  el.classList.toggle("off", !!p && !p.done && now >= p.plan - SOON);
   if (!p) { el.innerHTML = `<span>출근하면 눌러 주세요</span><button class="punch" id="punch">출근</button>`; return; }
-  if (now >= p.out) { el.innerHTML = `<span><b>퇴근 시간이에요</b> <small>(${hm(p.out)})</small></span>`; return; }
-  el.innerHTML = `<span><b>퇴근 ${hm(p.out)}</b> <small>(${hm(p.in)} 출근)</small></span><button class="link${cancelSure ? " sure" : ""}" id="unpunch">${cancelSure ? "한 번 더 누르면 취소" : "출근 취소"}</button>`;
+  const ot = overtimeMs(S, now);
+  if (p.done) { el.innerHTML = `<span><b>퇴근 ${hm(p.out)}</b> <small>(${ot >= 60000 ? `야근 ${fmtDur(ot)}` : `${hm(p.in)} 출근`})</small></span>${sureBtn("unout", "퇴근 취소")}`; return; }
+  const ext = +S.work.ext > 0;
+  // 10분 전부터는 야근도 고를 수 있다. 그 전에는 퇴근(일찍 퇴근)과 출근 취소만
+  if (now >= p.plan - SOON) {
+    const head = now >= p.plan ? `<b>퇴근 시간이에요</b> <small>(${hm(p.plan)}${ot >= 60000 ? ` · 야근 ${fmtDur(ot)}` : ""})</small>` : `<b>곧 퇴근 ${hm(p.plan)}</b>`;
+    el.innerHTML = `<span>${head}</span><span class="acts"><button class="link" id="ot">야근</button><button class="punch" id="out">퇴근</button></span>`;
+    return;
+  }
+  el.innerHTML = `<span><b>${ext ? "야근 · " : ""}퇴근 ${hm(p.plan)}</b> <small>(${hm(p.in)} 출근)</small></span><span class="acts">${ext ? "" : sureBtn("unpunch", "출근 취소")}<button class="punch ghost" id="out">퇴근</button></span>`;
 }
-// 출근 취소도 초기화처럼 한 번 더 눌러야 지운다
 $("#work").addEventListener("click", e => {
-  if (e.target.id === "punch") return punchIn();
-  if (e.target.id !== "unpunch") return;
+  const id = e.target.id;
+  if (id === "punch") return punchIn();
+  if (id === "out") return punchOut();
+  if (id === "ot") return overtime();
+  if (id !== "unpunch" && id !== "unout") return;
   clearTimeout(cancelT);
-  if (!cancelSure) { cancelSure = true; renderWork(); cancelT = setTimeout(() => { cancelSure = false; renderWork(); }, 3000); return; }
-  cancelSure = false; punchCancel();
+  if (cancelSure !== id) { cancelSure = id; renderWork(); cancelT = setTimeout(() => { cancelSure = ""; renderWork(); }, 3000); return; }
+  cancelSure = ""; id === "unpunch" ? punchCancel() : unpunchOut();
 });
 
 /* ---------- 계정 · 동기화: 구글 로그인 → Supabase(drinks · settings 표). 설계: docs/동기화.md ---------- */
@@ -290,7 +340,12 @@ const pickSettings = s => Object.fromEntries(Object.keys(SYNC_RANGE).map(k => [k
 function applySettings(s, data){
   for (const [k, [lo, hi]] of Object.entries(SYNC_RANGE)) { const v = data?.[k]; if (typeof v === "number" && v >= lo && v <= hi) s[k] = v; }
 }
-const validWork = w => w && typeof w.in === "number" && w.in > 0 ? { in: w.in, told: !!w.told } : null;
+// 출근 기록(#23): 야근으로 미룬 것은 0~24시간, 퇴근은 출근 뒤 시각만 받는다
+const validWork = w => w && typeof w.in === "number" && w.in > 0 ? {
+  in: w.in, told: !!w.told, soon: !!w.soon,
+  ext: typeof w.ext === "number" && w.ext > 0 && w.ext <= 24 * 3600000 ? w.ext : 0,
+  out: typeof w.out === "number" && w.out > w.in ? w.out : null,
+} : null;
 const uuid = () => {
   const b = crypto.getRandomValues(new Uint8Array(16)); b[6] = b[6] & 15 | 64; b[8] = b[8] & 63 | 128;
   const h = [...b].map(x => x.toString(16).padStart(2, "0")).join("");
@@ -596,10 +651,19 @@ let ticks = 0;
 function check(){
   render();
   if (++ticks % 3 === 0) syncSoon(0);   // 1분마다 다른 기기 기록 받기
-  if (offDue(S, Date.now())) {
-    S.work.told = true; store.set(S); markSettings();   // 다른 기기가 또 알리지 않게
-    const body = `퇴근 시간이에요. 오늘 물 ${fmtL(total())} / ${fmtL(S.goal)}`;
+  // 퇴근 확인: 10분 전 한 번, 정각 한 번. 위젯의 [퇴근] [야근] 으로 고른다(보낸 표시는 다른 기기에도 올린다)
+  const now = Date.now();
+  if (soonDue(S, now)) {
+    S.work.soon = true; store.set(S); markSettings();
+    if (notifOn) desktop.notification.show({ body: `10분 뒤 퇴근이에요(${hm(planOut(S, S.work))}). 야근하면 위젯에서 [야근]을 눌러 주세요` }).catch(console.error);
+    if (desktop?.window) desktop.window.show().catch(() => {});
+    render();
+  }
+  if (offDue(S, now)) {
+    S.work.told = true; S.work.soon = true; store.set(S); markSettings();   // 다른 기기가 또 알리지 않게
+    const body = `퇴근할까요? 오늘 물 ${fmtL(total())} / ${fmtL(S.goal)}. 위젯에서 [퇴근] 또는 [야근]`;
     if (notifOn) desktop.notification.show({ body }).catch(console.error);
+    if (desktop?.window) desktop.window.show().catch(() => {});
     flash("퇴근 시간이에요"); render();
   }
   if (!+S.every || total() >= S.goal) return;
@@ -689,9 +753,11 @@ function updateTray(){
   const t = total(), st = stageOf(wilt());
   const title = `${fmtL(t)} / ${fmtL(S.goal)}${st >= 2 ? " · 가뭄" : ""}`;
   const now = Date.now(), p = punchOf(S, now);
-  const workItem = !p ? { label: "출근했어요", click: punchIn }
-    : { label: now >= p.out ? `퇴근 시간이에요 (${hm(p.out)})` : `퇴근 ${hm(p.out)} (${hm(p.in)} 출근)`, enabled: false };
-  const sig = title + S.cup + S.pinned + S.mode + workItem.label;
+  const workItems = !p ? [{ label: "출근했어요", click: punchIn }]
+    : p.done ? [{ label: `퇴근 ${hm(p.out)}${overtimeMs(S, now) >= 60000 ? ` (야근 ${fmtDur(overtimeMs(S, now))})` : ""}`, enabled: false }]
+    : [{ label: now >= p.plan ? `퇴근 시간이에요 (${hm(p.plan)})` : `퇴근 ${hm(p.plan)} (${hm(p.in)} 출근)`, enabled: false },
+       { label: "퇴근했어요", click: punchOut }, { label: "야근 (1시간 미루기)", click: overtime }];
+  const sig = title + S.cup + S.pinned + S.mode + workItems.map(i => i.label).join();
   if (sig === lastTray) return; lastTray = sig;
   desktop.tray.set({
     icon: trayPng ||= sproutIcon(64, "#000").toDataURL("image/png"), title, toolTip: "오늘 마신 물",
@@ -700,7 +766,7 @@ function updateTray(){
       { label: "+½컵", click: () => drink(Math.round(S.cup / 2)) },
       { label: "+2컵", click: () => drink(S.cup * 2) },
       { type: "separator" },
-      workItem,
+      ...workItems,
       { type: "separator" },
       { label: "위젯 보이기", click: () => desktop.window.show() },
       { label: "위젯 숨기기", click: () => desktop.window.hide() },

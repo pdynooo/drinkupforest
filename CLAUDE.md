@@ -5,7 +5,7 @@
 사용자에게는 쉬운 말로 무엇을 했는지 · 다음에 무엇을 할지 알려 준다. 사용자 말투(한국어 등)를 따른다.
 
 ## 지금 상태 (2026-12-07 기준, 바뀌면 이 절을 고친다)
-- 최신 릴리스: **v2.3.0** — https://github.com/pdynooo/drinkupforest/releases/latest (출퇴근 · 퇴근 알림 · 구글 로그인 · 동기화)
+- 최신 릴리스: **v2.4.0** — https://github.com/pdynooo/drinkupforest/releases/latest (맥 위젯 · 갤럭시 폰 · 워치 앱, 출퇴근 · 퇴근 알림 · 구글 로그인 · 동기화). 안드로이드는 `docs/안드로이드.md`
 - 서명 Secrets 5개 등록됨(인증서 주인 ESeungJun). 작업자는 인증서를 받거나 다룰 일이 없다.
 - 사용자 앱 2.2.0 이상은 새 릴리스가 나오면 메뉴바 「새 버전 설치」로 스스로 업데이트한다(2.2.0 → 2.2.1 실제 확인함). 2.1.x 이하는 Releases 의 dmg 로 한 번만 직접 설치.
 - 브랜치: `main`(나간 버전) · `develop`(다음 버전 모음). 지금 버전은 `macos/VERSION`.
