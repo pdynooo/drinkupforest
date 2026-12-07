@@ -2,6 +2,7 @@
 // Mac에 들어 있는 WebKit을 써서 앱이 가볍다. 위젯 화면은 GitHub 최신 릴리스에서 받아 자동으로 바뀌고,
 // 앱 새 버전도 릴리스에서 받아 바로 설치한다(Updater.swift).
 import AppKit
+import AuthenticationServices
 import WebKit
 import Carbon.HIToolbox
 import CryptoKit
@@ -75,7 +76,7 @@ final class WebView: WKWebView {
 
 // MARK: - 앱
 
-final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithReply, WKNavigationDelegate, UNUserNotificationCenterDelegate {
+final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithReply, WKNavigationDelegate, UNUserNotificationCenterDelegate, ASWebAuthenticationPresentationContextProviding {
   var win: Panel!
   var web: WebView!
   var glass: NSVisualEffectView!
@@ -84,6 +85,7 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRepl
   var applied: [String: Any] = ["frame": false, "transparent": true, "alwaysOnTop": true, "hasShadow": false,
                                 "resizable": false, "width": 84, "height": 72, "minWidth": 60, "minHeight": 50]
   var hotKeys: [UInt32: String] = [:]
+  var authSession: ASWebAuthenticationSession?
   var hotKeyRefs: [EventHotKeyRef] = []
   var checking = false, newApp: String? = nil, newAppZip: URL? = nil, toldApp: String? = nil, installing = false
 
@@ -201,12 +203,33 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRepl
     case "shortcut":
       let ok = registerHotKey(args.first as? String ?? "", id: args.count > 1 ? args[1] as? String ?? "" : "")
       replyHandler(ok, nil)
+    case "auth:start": authStart(o, replyHandler)
     case "dock:icon":
       if let s = args.first as? String, let img = imageFrom(dataURL: s) { NSApp.applicationIconImage = img }
       replyHandler(nil, nil)
     default: replyHandler(nil, "unknown: \(name)")
     }
   }
+
+  // 로그인: 시스템 로그인 창(ASWebAuthenticationSession)으로 연다. 구글은 앱 안 웹뷰 로그인을 막기 때문이다.
+  // 위젯이 아무 주소나 열지 못하게 이 앱의 Supabase 로그인 주소와 돌아올 주소만 받는다(AuthCheck.swift).
+  func authStart(_ o: [String: Any], _ reply: @escaping (Any?, String?) -> Void) {
+    guard let s = o["url"] as? String, let url = URL(string: s), authURLAllowed(url),
+          let scheme = o["scheme"] as? String, scheme == AUTH_SCHEME else { reply(nil, "허용하지 않는 로그인 주소예요"); return }
+    authSession?.cancel()
+    let session = ASWebAuthenticationSession(url: url, callbackURLScheme: scheme) { [weak self] cb, err in
+      DispatchQueue.main.async {
+        self?.authSession = nil
+        if let cb = cb { reply(cb.absoluteString, nil); return }
+        let cancelled = (err as? ASWebAuthenticationSessionError)?.code == .canceledLogin
+        reply(nil, cancelled ? "cancel" : (err?.localizedDescription ?? "로그인 실패"))
+      }
+    }
+    session.presentationContextProvider = self
+    authSession = session
+    if !session.start() { authSession = nil; reply(nil, "로그인 창을 열지 못했어요") }
+  }
+  func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor { win }
 
   func num(_ v: Any?) -> CGFloat? { (v as? NSNumber).map { CGFloat($0.doubleValue) } }
 

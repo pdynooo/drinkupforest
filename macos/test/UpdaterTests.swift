@@ -1,5 +1,5 @@
-// Updater.swift 시험. 돌리기:
-//   swiftc -parse-as-library -o build/updater-tests Updater.swift test/UpdaterTests.swift && build/updater-tests
+// Updater.swift · AuthCheck.swift 시험. 돌리기:
+//   swiftc -parse-as-library -o build/updater-tests Updater.swift AuthCheck.swift test/UpdaterTests.swift && build/updater-tests
 // 환경 변수
 //   WORK=폴더          시험용 앱을 만들 폴더(없으면 build/test-work)
 //   SIGNED_APP=앱 경로  Developer ID로 서명된 앱이 있으면 서명 확인 시험도 돈다
@@ -30,6 +30,15 @@ func throwsError(_ f: () throws -> Void) -> Bool { do { try f(); return false } 
     check(!zipNamesSafe(["/Users/x/evil"]), "절대 경로 거부")
     check(!zipNamesSafe([]), "빈 zip 거부")
     check(zipNamesSafe(["a/..b/c"]), "\"..\" 로 시작하는 이름은 괜찮다")
+
+    // 로그인 창: 이 앱의 Supabase 구글 로그인 주소만 연다
+    let A = "https://yxnkzkbujfktunlwuqca.supabase.co/auth/v1/authorize?provider=google&redirect_to=dufa-auth%3A%2F%2Fcallback&code_challenge=x&code_challenge_method=s256"
+    check(authURLAllowed(URL(string: A)!), "로그인 주소 허용")
+    check(!authURLAllowed(URL(string: A.replacingOccurrences(of: "https://", with: "http://"))!), "http 로그인 주소 거부")
+    check(!authURLAllowed(URL(string: A.replacingOccurrences(of: "yxnkzkbujfktunlwuqca", with: "evil"))!), "다른 Supabase 프로젝트 거부")
+    check(!authURLAllowed(URL(string: "https://yxnkzkbujfktunlwuqca.supabase.co.evil.com/auth/v1/authorize?redirect_to=dufa-auth://x")!), "비슷한 도메인 거부")
+    check(!authURLAllowed(URL(string: A.replacingOccurrences(of: "dufa-auth%3A%2F%2Fcallback", with: "https%3A%2F%2Fevil.com"))!), "다른 곳으로 돌아가는 주소 거부")
+    check(!authURLAllowed(URL(string: "https://yxnkzkbujfktunlwuqca.supabase.co/rest/v1/drinks")!), "로그인 아닌 경로 거부")
 
     // ad-hoc 앱은 Team ID가 없고, 검증도 통과하지 않는다
     if let p = env["AD_HOC_APP"] {

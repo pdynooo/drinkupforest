@@ -18,7 +18,7 @@ jobs:
       - name: 위젯 시험 (출퇴근 계산)
         run: TZ=Asia/Seoul node --test tests/widget/*.test.mjs
       - name: 업데이트 시험
-        run: cd macos && mkdir -p build && swiftc -parse-as-library -o build/updater-tests Updater.swift test/UpdaterTests.swift && build/updater-tests
+        run: cd macos && mkdir -p build && swiftc -parse-as-library -o build/updater-tests Updater.swift AuthCheck.swift test/UpdaterTests.swift && build/updater-tests
       - run: ./macos/build.sh
       - name: 띄워 보기 (점검용 화면 캡처)
         run: |
