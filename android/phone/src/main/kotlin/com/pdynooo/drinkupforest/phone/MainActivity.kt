@@ -40,7 +40,7 @@ class MainActivity : ComponentActivity() {
     /** 구글 로그인: verifier 를 저장해 두고(브라우저에 있는 동안 앱이 꺼져도 남게) Custom Tab 으로 연다 */
     private fun signIn() {
         val (url, verifier) = repo.signInUrl()
-        pkce.edit().putString("verifier", verifier).commit()
+        pkce.edit().putString("verifier", verifier).putLong("at", System.currentTimeMillis()).commit()
         CustomTabsIntent.Builder().build().launchUrl(this, Uri.parse(url))
     }
 
@@ -49,7 +49,10 @@ class MainActivity : ComponentActivity() {
         val data = intent?.data ?: return
         if (data.scheme != "dufa-auth" || data.host != "callback") return
         val verifier = pkce.getString("verifier", null) ?: return
-        pkce.edit().remove("verifier").commit()
+        val started = pkce.getLong("at", 0)
+        pkce.edit().remove("verifier").remove("at").commit()
+        // 10분이 지난 로그인은 받지 않는다(그만둔 로그인에 다른 앱이 주소를 보내는 것을 막는다)
+        if (System.currentTimeMillis() - started > 10 * 60_000) return
         setIntent(Intent(this, MainActivity::class.java))
         background { repo.finishSignIn(data.toString(), verifier) }
     }

@@ -286,7 +286,8 @@ private fun Account(repo: Repo, signIn: () -> Unit, background: (() -> Unit) -> 
             }
             Spacer(Modifier.height(4.dp))
             Text("워치 연결", fontWeight = FontWeight.SemiBold)
-            Text("워치 앱에 보이는 숫자 6자리를 넣으면 워치도 이 계정으로 로그인돼요", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+            Text("내 워치 앱에 보이는 숫자 6자리를 넣으면 워치도 이 계정으로 로그인돼요. 다른 사람이 알려 준 코드는 넣지 마세요(그 사람 워치가 내 계정에 들어와요)",
+                color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(code, { code = it.filter(Char::isDigit).take(6) }, Modifier.weight(1f), singleLine = true,
                     placeholder = { Text("123456") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword))

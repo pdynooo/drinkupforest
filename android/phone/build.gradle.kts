@@ -28,7 +28,8 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
+            // 서명 키가 없으면 서명하지 않은 APK 가 나온다(공개 디버그 키로 서명된 APK 가 배포되지 않게)
+            signingConfig = signingConfigs.findByName("release")
         }
     }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }

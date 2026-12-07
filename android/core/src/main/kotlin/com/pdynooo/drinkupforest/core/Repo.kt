@@ -218,7 +218,8 @@ class Repo(
     fun finishSignIn(callback: String, verifier: String): String? {
         try {
             val cb = parseCallback(callback)
-            val code = cb.code ?: return (cb.error ?: "로그인이 취소됐어요").also { say(it) }
+            // 오류 문구는 주소에 실려 오므로(다른 앱이 지어 보낼 수 있다) 그대로 보여 주지 않는다
+            val code = cb.code ?: return "로그인이 취소됐어요".also { say(it) }
             synchronized(this) { keepSession(token("pkce", buildJsonObject { put("auth_code", code); put("code_verifier", verifier) })) }
         } catch (e: Exception) { return (e.message ?: "로그인하지 못했어요").also { say(it) } }
         adopt()

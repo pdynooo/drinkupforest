@@ -1,0 +1,6 @@
+# Supabase CLI 설정. 지금은 함수 배포 설정만 둔다(배포: supabase functions deploy watch-pair)
+project_id = "yxnkzkbujfktunlwuqca"
+
+[functions.watch-pair]
+# 워치는 로그인 전이라 토큰이 없다. claim 은 함수 안에서 직접 토큰을 검사한다
+verify_jwt = false

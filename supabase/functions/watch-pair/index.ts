@@ -1,8 +1,8 @@
 // 워치 연결 코드. 설계: docs/안드로이드.md 「워치 연결 코드」
-//   워치 start            → { code: 6자리, secret }   (5분 유효)
+//   워치 start            → { code: 6자리, secret }   (5분 유효, IP 마다 10분에 10번, 살아 있는 코드는 모두 합쳐 1000개까지)
 //   폰   claim {code}     + 폰 로그인 토큰 → 그 코드에 내 계정을 묶는다(10분에 10번까지)
 //   워치 poll {secret}    → 묶였으면 그 계정의 새 세션(access · refresh). 한 번만 받는다
-// 표 watch_pairs · watch_pair_tries 는 RLS 로 막혀 있고 이 함수(service role)만 쓴다.
+// 표 watch_pairs · watch_pair_tries · watch_pair_starts 는 RLS 로 막혀 있고 이 함수(service role)만 쓴다.
 // 게이트웨이 JWT 검사는 끈다(워치는 로그인 전이라 토큰이 없다). claim 은 아래에서 직접 토큰을 검사한다.
 import { createClient } from "npm:@supabase/supabase-js@2.49.1";
 
@@ -13,6 +13,8 @@ const admin = createClient(URL, SERVICE, { auth: { persistSession: false, autoRe
 
 const TTL_MS = 5 * 60 * 1000;
 const TRIES = 10, TRY_WINDOW_MS = 10 * 60 * 1000;
+// 코드를 대량으로 쥐어 두고 남의 잘못 넣은 코드를 기다리는 것을 막는다(보안 리뷰 2026-12-07)
+const STARTS_PER_IP = 10, MAX_ACTIVE = 1000;
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -28,10 +30,20 @@ function sixDigits() {
   return String(a[0] % 1000000).padStart(6, "0");
 }
 
-async function start() {
+async function start(req: Request) {
   const now = Date.now();
-  await admin.from("watch_pairs").delete().lt("expires_at", new Date(now).toISOString());
-  await admin.from("watch_pair_tries").delete().lt("at", new Date(now - TRY_WINDOW_MS).toISOString());
+  const nowIso = new Date(now).toISOString(), windowIso = new Date(now - TRY_WINDOW_MS).toISOString();
+  await admin.from("watch_pairs").delete().lt("expires_at", nowIso);
+  await admin.from("watch_pair_tries").delete().lt("at", windowIso);
+  await admin.from("watch_pair_starts").delete().lt("at", windowIso);
+  // 먼저 기록하고 센다(동시에 여러 번 불러도 넘지 못하게)
+  const ip = (req.headers.get("x-forwarded-for") || "").split(",")[0].trim() || "unknown";
+  const ip_hash = await sha256("dufa-watch:" + ip);
+  await admin.from("watch_pair_starts").insert({ ip_hash });
+  const { count: mine } = await admin.from("watch_pair_starts").select("*", { count: "exact", head: true }).eq("ip_hash", ip_hash).gte("at", windowIso);
+  if ((mine ?? 0) > STARTS_PER_IP) return json({ error: "너무 많이 시도했어요. 10분 뒤 다시 해 주세요" }, 429);
+  const { count: active } = await admin.from("watch_pairs").select("*", { count: "exact", head: true }).gt("expires_at", nowIso);
+  if ((active ?? 0) >= MAX_ACTIVE) return json({ error: "잠시 뒤 다시 해 주세요" }, 503);
   const secret = b64url(crypto.getRandomValues(new Uint8Array(32)));
   const secret_hash = await sha256(secret);
   for (let i = 0; i < 5; i++) {
@@ -46,10 +58,11 @@ async function claim(req: Request, code: unknown) {
   const tok = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
   const { data: u, error } = await admin.auth.getUser(tok);
   if (error || !u?.user) return json({ error: "로그인이 필요해요" }, 401);
+  // 먼저 기록하고 센다(동시 요청으로 횟수 제한을 넘지 못하게)
+  await admin.from("watch_pair_tries").insert({ user_id: u.user.id });
   const since = new Date(Date.now() - TRY_WINDOW_MS).toISOString();
   const { count } = await admin.from("watch_pair_tries").select("*", { count: "exact", head: true }).eq("user_id", u.user.id).gte("at", since);
-  if ((count ?? 0) >= TRIES) return json({ error: "너무 많이 시도했어요. 10분 뒤 다시 해 주세요" }, 429);
-  await admin.from("watch_pair_tries").insert({ user_id: u.user.id });
+  if ((count ?? 0) > TRIES) return json({ error: "너무 많이 시도했어요. 10분 뒤 다시 해 주세요" }, 429);
   if (typeof code !== "string" || !/^\d{6}$/.test(code)) return json({ error: "숫자 6자리를 넣어 주세요" }, 400);
   const { data } = await admin.from("watch_pairs").update({ user_id: u.user.id })
     .eq("code", code).is("user_id", null).gt("expires_at", new Date().toISOString()).select("code");
@@ -86,7 +99,7 @@ Deno.serve(async (req) => {
   let body: { action?: string; code?: unknown; secret?: unknown };
   try { body = await req.json(); } catch { return json({ error: "잘못된 요청이에요" }, 400); }
   try {
-    if (body.action === "start") return await start();
+    if (body.action === "start") return await start(req);
     if (body.action === "claim") return await claim(req, body.code);
     if (body.action === "poll") return await poll(body.secret);
     return json({ error: "모르는 요청이에요" }, 400);
