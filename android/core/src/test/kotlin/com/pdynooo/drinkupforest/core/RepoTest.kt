@@ -90,6 +90,22 @@ class RepoTest {
         assertTrue(http.calls.last { it.first == "POST" && it.second.contains("settings") }.third!!.contains("\"work\":null"))
     }
 
+    @Test fun `로그인 중에 기기에서 바꾸면 맞추기를 예약하고, 맞추기 결과로는 예약하지 않는다`() {
+        val http = FakeHttp { m, u -> when {
+            u.contains("/auth/v1/token") -> HttpResult(200, tokenBody)
+            m == "POST" && u.contains("settings") -> HttpResult(201, """[{"updated_at":"2026-12-07T01:00:01+00:00"}]""")
+            m == "GET" -> HttpResult(200, "[]")
+            else -> HttpResult(201, "")
+        } }
+        val r = Repo(MemKV(), http, { now }, SEOUL)
+        var asked = 0; r.onDirty = { asked++ }
+        r.drink(250); assertEquals("로그아웃 중에는 예약하지 않는다", 0, asked)
+        r.finishSignIn("dufa-auth://callback?code=c1", "v1"); assertEquals(0, asked)
+        r.drink(250); r.punchIn(); r.updateSettings { it.copy(goal = 2100) }; r.undo()
+        assertEquals(4, asked)
+        r.syncNow(); r.setWarned(1); assertEquals(4, asked)
+    }
+
     @Test fun `설정을 바꾸면 물 알림 단계를 처음부터 센다`() {
         val r = Repo(MemKV(), clock = { now }, zone = SEOUL)
         r.setWarned(2); r.updateSettings { it.copy(every = 30) }

@@ -51,6 +51,10 @@ class Repo(
     fun removeListener(f: () -> Unit) = synchronized(listeners) { listeners -= f }
     private fun changed() = synchronized(listeners) { listeners.toList() }.forEach { it() }
 
+    /** 서버에 올릴 것이 생겼을 때 부른다(안드로이드는 곧 맞추기를 예약한다). 동기화 결과로는 부르지 않아 되풀이되지 않는다 */
+    @Volatile var onDirty: (() -> Unit)? = null
+    private fun localChanged() { changed(); if (auth != null) onDirty?.invoke() }
+
     private fun setState(s: AppState) { state = s.copy(log = prune(s.log, clock(), zone)); keep(K_STATE, state) }
     private fun setSync(s: SyncState) { sync = s; keep(K_SYNC, s) }
 
@@ -62,7 +66,7 @@ class Repo(
             setState(state.copy(log = state.log + (day to state.log[day].orEmpty() + e), last = now, warned = 0))
             markPut(day, e)
         }
-        changed()
+        localChanged()
     }
 
     fun undo() {
@@ -73,7 +77,7 @@ class Repo(
             setState(state.copy(log = state.log + (day to rest), last = rest.lastOrNull()?.t ?: 0))
             markDel(day, gone)
         }
-        changed()
+        localChanged()
     }
 
     fun resetToday() {
@@ -82,14 +86,14 @@ class Repo(
             state.log[day].orEmpty().forEach { markDel(day, it) }
             setState(state.copy(log = state.log + (day to emptyList()), last = now, warned = 0))
         }
-        changed()
+        localChanged()
     }
 
-    fun punchIn() { synchronized(this) { setState(state.copy(work = Work(clock(), false), warned = 0)); markSettings() }; changed() }
-    fun punchCancel() { synchronized(this) { setState(state.copy(work = null, warned = 0)); markSettings() }; changed() }
+    fun punchIn() { synchronized(this) { setState(state.copy(work = Work(clock(), false), warned = 0)); markSettings() }; localChanged() }
+    fun punchCancel() { synchronized(this) { setState(state.copy(work = null, warned = 0)); markSettings() }; localChanged() }
 
     /** 퇴근 알림을 보냈다고 표시한다. 다른 기기가 또 알리지 않게 서버에도 올린다 */
-    fun markTold() { synchronized(this) { val w = state.work ?: return; setState(state.copy(work = w.copy(told = true))); markSettings() }; changed() }
+    fun markTold() { synchronized(this) { val w = state.work ?: return; setState(state.copy(work = w.copy(told = true))); markSettings() }; localChanged() }
     fun setWarned(level: Int) { synchronized(this) { setState(state.copy(warned = level)) }; changed() }
 
     fun updateSettings(f: (AppState) -> AppState) {
@@ -100,7 +104,7 @@ class Repo(
             setState(applySettings(state, pickSettings(n)).copy(warned = 0))
             markSettings()
         }
-        changed()
+        localChanged()
     }
 
     private fun markPut(day: String, e: Drink) { if (auth != null) setSync(sync.copy(pending = sync.pending + (e.id to toRow(day, e)))) }

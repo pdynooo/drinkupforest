@@ -54,7 +54,6 @@ object Alarms {
         if (offDue(s, now)) {
             repo.markTold()
             runCatching { notify(context, OFF, "퇴근 시간이에요", "오늘 물 ${fmtL(today(s, now))} / ${fmtL(s.goal)}") }
-            SyncWorker.soon(context)   // told 를 다른 기기에 바로 알린다
         }
         val w = repo.state
         waterNudge(w, now)?.let { level ->
