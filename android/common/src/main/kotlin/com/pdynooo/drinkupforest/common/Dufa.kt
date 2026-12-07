@@ -25,6 +25,8 @@ object Dufa {
             repo = r
             val app = context.applicationContext
             r.onChange { Alarms.schedule(app); synchronized(listeners) { listeners.toList() }.forEach { it(app) } }
+            // 마시기 · 출근 · 설정 등 기기에서 바꾼 것은 곧 서버에 올린다(화면 · 위젯 · 타일 · 알람 어디서 바꿔도)
+            r.onDirty = { SyncWorker.soon(app) }
             Alarms.schedule(app)
         }
     }

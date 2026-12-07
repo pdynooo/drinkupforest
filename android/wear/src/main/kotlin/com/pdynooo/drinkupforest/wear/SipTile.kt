@@ -14,7 +14,6 @@ import androidx.wear.tiles.TileBuilders
 import androidx.wear.tiles.TileService
 import com.google.common.util.concurrent.ListenableFuture
 import com.pdynooo.drinkupforest.common.Dufa
-import com.pdynooo.drinkupforest.common.SyncWorker
 import com.pdynooo.drinkupforest.core.cups
 import com.pdynooo.drinkupforest.core.fmtL
 import com.pdynooo.drinkupforest.core.half
@@ -31,8 +30,7 @@ class SipTile : TileService() {
             val done = getSharedPreferences("dufa-tile", MODE_PRIVATE)
             if (clicked.startsWith(SIP) && clicked != done.getString("last", null)) {
                 done.edit().putString("last", clicked).commit()
-                repo.drink(repo.state.cup)
-                SyncWorker.soon(applicationContext)   // 타일은 바로 돌려주고 맞추기는 뒤에서
+                repo.drink(repo.state.cup)   // 맞추기는 Dufa 가 뒤에서 예약한다(타일은 바로 돌려준다)
             }
             val s = repo.state; val t = today(s, System.currentTimeMillis())
             TileBuilders.Tile.Builder()
