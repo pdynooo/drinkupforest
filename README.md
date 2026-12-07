@@ -4,7 +4,12 @@
 
 출근하면 카드나 메뉴바의 「출근」을 누른다. 그 시각부터 근무 + 점심 시간(기본 8 + 1시간) 뒤가 퇴근 시각이 되고, 물 알림 · 숲 마름이 그 시간에 맞춰지며, 퇴근 시각에 알림이 한 번 온다. 출근을 누르지 않은 날은 설정의 기본 업무 시간을 쓴다.
 
-**받기**: [최신 릴리스](https://github.com/pdynooo/drinkupforest/releases/latest)의 `DrinkUpForest.dmg` (서명 · 공증된 맥 앱, 설치 뒤에는 앱이 스스로 업데이트)
+**받기**: [최신 릴리스](https://github.com/pdynooo/drinkupforest/releases/latest)에서
+- 맥: `DrinkUpForest.dmg` (서명 · 공증된 맥 앱, 설치 뒤에는 앱이 스스로 업데이트)
+- 갤럭시 폰: `DrinkUpForest-android.apk` (폰에서 받아 설치, 「출처를 알 수 없는 앱」 허용)
+- 갤럭시 워치: `DrinkUpForest-wear.apk` (설치 방법: [docs/안드로이드.md](docs/안드로이드.md) 「설치」)
+
+구글로 로그인하면 맥 · 폰 · 워치의 기록이 맞춰진다. 워치는 폰 앱 「워치 연결」에 워치의 6자리 코드를 넣어 로그인한다.
 
 ## 함께 작업하기 (어느 Claude 에서든)
 
@@ -30,6 +35,8 @@
 - 위젯은 「섬만 띄우기」(기본)와 카드 두 모드. 섬을 누르면 기본 컵만큼 기록, 마우스를 올리면 오늘 마신 양.
 - `previews/` — 톤 확인용 테스트 렌더.
 - `tests/widget/` — 위젯 계산 시험(출퇴근). `TZ=Asia/Seoul node --test tests/widget/*.test.mjs`
+- `android/` — 갤럭시 폰(`phone`) · 워치(`wear`) 앱과 둘이 함께 쓰는 계산 · 동기화(`core`). 시험 `cd android && ./gradlew :core:test`. 설계 [docs/안드로이드.md](docs/안드로이드.md)
+- `supabase/` — 서버 표 · 권한(`migrations/`)과 워치 연결 함수(`functions/watch-pair`). 설계 [docs/동기화.md](docs/동기화.md)
 
 ## 빠르게 렌더하기
 
