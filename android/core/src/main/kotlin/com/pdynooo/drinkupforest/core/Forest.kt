@@ -103,3 +103,24 @@ fun frameName(s: AppState, now: Long, zone: ZoneId = ZoneId.systemDefault()): St
     val w = wilt(s, now, zone)
     return "f_${near(GROW, r * 100)}_${near(DRYS, w * 100)}"
 }
+
+/**
+ * 물 알람을 걸 시각. waterNudge 가 다음에 알림을 낼 때다.
+ * 간격 전이면 간격이 차는 때, 이미 알렸으면 다음 시듦 단계가 오는 때. 알릴 게 더 없거나 업무 시간이 끝나면 null.
+ * (nextAt 은 화면의 「다음 한 컵」 시각이라, 지나면 「지금」이 돼 알람으로 쓰면 계속 울린다)
+ */
+fun nudgeAlarmAt(s: AppState, now: Long, zone: ZoneId = ZoneId.systemDefault()): Long? {
+    if (s.every <= 0 || today(s, now, zone) >= s.goal) return null
+    if (waterNudge(s, now, zone) != null) return now
+    val win = workWindow(s, now, zone)
+    if (now < win.from) return win.from + interval(s) * 60000L
+    val iv = interval(s) * 60000.0
+    // level = 1 + stage. warned 단계까지는 알렸으니 stage 가 warned 가 되는 때가 다음 알림
+    val k = s.warned
+    if (k >= STAGES.size) return null
+    val dryNeeded = if (k == 0) iv else iv + STAGES[k].at * 3 * iv
+    val start = max(s.last, win.from)
+    // 시듦 단계는 1초 늦게 건다: 경계 시각 정각에는 소수 오차로 한 단계 아래로 계산될 수 있다
+    val at = start + kotlin.math.ceil(dryNeeded).toLong() + (if (k == 0) 0 else 1000)
+    return if (at < win.to) maxOf(at, now) else null
+}

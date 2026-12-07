@@ -2,6 +2,7 @@ package com.pdynooo.drinkupforest.core
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ForestTest {
@@ -44,5 +45,38 @@ class ForestTest {
     @Test fun `숲 그림 이름`() {
         assertEquals("f_0_0", frameName(s0, at(7, 9), SEOUL))
         assertEquals("f_56_0", frameName(withDrink(s0, at(7, 10), 1100), at(7, 10, 30), SEOUL))
+    }
+}
+
+class NudgeAlarmTest {
+    private val s0 = AppState(goal = 2000, cup = 250, every = 60, from = 10, to = 19)
+    private fun at10(s: AppState) = s.copy(log = mapOf(dayKey(at(7, 10), SEOUL) to listOf(Drink("a", 250, at(7, 10)))), last = at(7, 10))
+
+    @Test fun `알렸으면 지금이 아니라 다음 시듦 단계 시각에 건다`() {
+        val s = at10(s0)
+        assertEquals(at(7, 11), nudgeAlarmAt(s, at(7, 10, 30), SEOUL))
+        assertEquals(at(7, 11, 30), nudgeAlarmAt(s, at(7, 11, 30), SEOUL))       // 간격이 지났는데 아직 안 알림 → 지금
+        val warned = s.copy(warned = 1)
+        // stage 1(0.01) 이 오는 때: 간격 60분 + 0.01 × 180분 = 61.8분 뒤
+        val t = nudgeAlarmAt(warned, at(7, 11, 1), SEOUL)!!
+        assertTrue(t in at(7, 10) + (61.8 * 60_000).toLong()..at(7, 10) + (61.8 * 60_000).toLong() + 2000)
+        assertEquals(2, waterNudge(warned, t, SEOUL))          // 그 시각이 되면 정말 알린다
+        assertNull(waterNudge(warned, t - 2000, SEOUL))
+    }
+
+    @Test fun `모든 단계를 알렸거나 업무가 끝나면 걸지 않는다`() {
+        assertNull(nudgeAlarmAt(at10(s0).copy(warned = 6), at(7, 17), SEOUL))
+        assertNull(nudgeAlarmAt(at10(s0).copy(warned = 1, last = at(7, 18, 30)), at(7, 18, 40), SEOUL))
+    }
+
+    @Test fun `알람 시각을 따라가면 단계마다 한 번씩만 울린다`() {
+        var s = at10(s0); var now = at(7, 10, 5); var fired = 0
+        repeat(20) {
+            val a = nudgeAlarmAt(s, now, SEOUL) ?: return@repeat
+            now = a
+            waterNudge(s, now, SEOUL)?.let { s = s.copy(warned = it); fired++ }
+            now += 1   // 알람이 울린 바로 뒤에 다시 계산
+        }
+        assertEquals(6, fired)   // 간격 1번 + 시듦 단계 5번
     }
 }
