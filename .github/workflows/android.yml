@@ -1,0 +1,30 @@
+# 안드로이드 점검: 폰 · 워치가 함께 쓰는 계산 시험(core)과 폰 · 워치 앱 빌드. 배포는 release.yml 의 android job.
+name: android
+on:
+  push:
+    branches: [develop]
+    paths: ["android/**", "widget/frames/**", "macos/VERSION", ".github/workflows/android.yml"]
+  pull_request:
+    branches: [develop, main]
+    paths: ["android/**", "widget/frames/**", "macos/VERSION", ".github/workflows/android.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17", cache: gradle }
+      - name: 계산 · 동기화 시험 (core)
+        working-directory: android
+        run: TZ=Asia/Seoul ./gradlew --no-daemon :core:test
+      - name: 폰 · 워치 빌드
+        working-directory: android
+        run: ./gradlew --no-daemon :phone:assembleDebug :wear:assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-debug
+          path: android/*/build/outputs/apk/debug/*.apk
+          retention-days: 7

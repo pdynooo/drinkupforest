@@ -1,11 +1,11 @@
 # Drink Up Forest — Claude 작업 규칙
 
-물 마시기를 챙기는 맥 위젯이다. 화면은 `widget/`(HTML), 맥 앱은 `macos/`(Swift)에 있다.
+물 마시기를 챙기는 맥 위젯이다. 화면은 `widget/`(HTML), 맥 앱은 `macos/`(Swift), 갤럭시 폰 · 워치 앱은 `android/`(Kotlin)에 있다.
 이 저장소는 개발자가 아닌 사람도 Claude 와 이야기하며 고친다. **어느 Claude(맥의 Claude Code, 클라우드 claude.ai/code, 셸 없는 Claude 앱)에서 작업해도 이 문서대로 하면 같은 결과가 나온다.** 서명 · 공증 · 배포는 모두 GitHub Actions 한 곳에서 같은 인증서로 하기 때문이다.
 사용자에게는 쉬운 말로 무엇을 했는지 · 다음에 무엇을 할지 알려 준다. 사용자 말투(한국어 등)를 따른다.
 
 ## 지금 상태 (2026-12-07 기준, 바뀌면 이 절을 고친다)
-- 최신 릴리스: **v2.2.1** — https://github.com/pdynooo/drinkupforest/releases/latest
+- 최신 릴리스: **v2.3.0** — https://github.com/pdynooo/drinkupforest/releases/latest (출퇴근 · 퇴근 알림 · 구글 로그인 · 동기화)
 - 서명 Secrets 5개 등록됨(인증서 주인 ESeungJun). 작업자는 인증서를 받거나 다룰 일이 없다.
 - 사용자 앱 2.2.0 이상은 새 릴리스가 나오면 메뉴바 「새 버전 설치」로 스스로 업데이트한다(2.2.0 → 2.2.1 실제 확인함). 2.1.x 이하는 Releases 의 dmg 로 한 번만 직접 설치.
 - 브랜치: `main`(나간 버전) · `develop`(다음 버전 모음). 지금 버전은 `macos/VERSION`.
@@ -40,6 +40,8 @@
 2. 고치고 커밋한다. 맥이면 `./macos/build.sh` 로 빌드해 띄워 본다. 시험:
    - 위젯(`widget/`)을 고쳤으면(맥 · 리눅스 모두): `TZ=Asia/Seoul node --test tests/widget/*.test.mjs`. 위젯의 `// @worktime-start` ~ `// @worktime-end` 블록은 시험이 꺼내 돌리므로 순수 함수만 둔다
    - 앱 코드(`macos/`)를 고쳤으면(맥): `cd macos && mkdir -p build && swiftc -parse-as-library -o build/updater-tests Updater.swift AuthCheck.swift test/UpdaterTests.swift && build/updater-tests`
+   - 폰 · 워치(`android/`)를 고쳤으면(JDK 17): `cd android && ./gradlew :core:test :phone:assembleDebug :wear:assembleDebug`. 출퇴근 · 숲 · 동기화 규칙은 위젯과 같아야 한다 — 위젯 계산을 바꾸면 `android/core` 도 같이 고치고 같은 시험값을 넣는다
+   - PR 점검은 `mac app` · `android` 두 개다(안드로이드는 `android/` 를 바꿨을 때만 돈다)
 3. push 하고 `develop` 으로 PR 을 연다(`gh pr create --base develop`). 점검 빌드(`mac app`)가 통과하면 머지한다.
 4. `develop` 에 합쳐도 사용자에게는 아직 안 나간다. 내보내려면 「릴리스」.
 
@@ -103,3 +105,5 @@
 - `scripts/release.sh` — 방법 A
 - `.github/workflows/release.yml` — 서명 · 공증 · Release(태그 push · 수동 실행), `mac.yml` — PR · develop 점검 빌드
 - `macos/Updater.swift` — 앱 업데이트(버전 비교 · 서명 확인 · zip 검사 · 바꿔 끼우기), 시험 `macos/test/UpdaterTests.swift`
+- `docs/동기화.md` — 로그인 · 서버 표 · 맞추는 방법, `docs/안드로이드.md` — 폰 · 워치 설계 · 설치 · APK 서명 키
+- 릴리스 파일 이름 `DrinkUpForest-android.apk` · `DrinkUpForest-wear.apk` 도 바꾸지 않는다(README 받기 안내가 쓴다). 안드로이드 서명 키 Secrets(`ANDROID_*` 4개)도 위 인증서와 똑같이 다루지 않는다
