@@ -64,7 +64,7 @@ jobs:
           echo "VER=$VER" >> "$GITHUB_ENV"
 
       - name: 업데이트 시험
-        run: cd macos && mkdir -p build && swiftc -parse-as-library -o build/updater-tests Updater.swift test/UpdaterTests.swift && build/updater-tests
+        run: cd macos && mkdir -p build && swiftc -parse-as-library -o build/updater-tests Updater.swift AuthCheck.swift test/UpdaterTests.swift && build/updater-tests
 
       - name: 서명용 키체인
         env:

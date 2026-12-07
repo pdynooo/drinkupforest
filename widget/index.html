@@ -83,6 +83,10 @@ body.glass:not(.island) .cup.main{opacity:.9}
 .set input,.set select{font:inherit;font-size:16px;color:var(--ink);background:var(--soft);border:0;border-radius:10px;padding:6px 10px;height:36px;width:100%}
 .two{display:flex;gap:6px;align-items:center;color:var(--mute)}
 .two span{white-space:nowrap;flex:none}
+.acct{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;min-height:36px}
+.acct small{font-size:12px;color:var(--mute);word-break:keep-all}
+.acct .who{font-weight:600;overflow-wrap:anywhere}
+.acct .link{padding:0;min-height:24px}
 .seg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;background:var(--soft);padding:3px;border-radius:10px}
 .seg button{font:inherit;font-size:12px;border:0;background:none;color:var(--mute);height:30px;border-radius:8px;cursor:pointer}
 .seg button[aria-pressed=true]{background:var(--card);color:var(--ink);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.08)}
@@ -170,6 +174,8 @@ body.island .isle{display:block}
     <div class="two"><input id="sLunch" type="number" min="0" max="3" step="0.5"><span>시간</span></div>
     <label for="sFrom" title="출근 버튼을 누르지 않은 날에 쓰는 업무 시간">기본 업무 시간</label>
     <div class="two"><input id="sFrom" type="number" min="0" max="23"><span>시 ~</span><input id="sTo" type="number" min="1" max="24"><span>시</span></div>
+    <label>계정</label>
+    <div class="acct" id="acct"></div>
   </section>
   <section class="week"><div class="bars" id="bars"></div></section>
   <div class="note" id="note"></div>
@@ -201,7 +207,8 @@ function prune(){ const keep = new Set([...Array(8)].map((_, i) => { const d = n
 function save(){ prune(); store.set(S); render(); }
 
 function drink(ml){
-  todayLog().push({ ml, t: Date.now() });
+  const e = { id: uuid(), ml, t: Date.now() };
+  todayLog().push(e); markPut(dayKey(), e);
   S.last = Date.now(); S.warned = 0;
   save();
   const h = $(".hero"); h.classList.remove("rain"); void h.offsetWidth; h.classList.add("rain");
@@ -215,9 +222,10 @@ $("#reset").addEventListener("click", () => {
   const b = $("#reset");
   if (!b.classList.contains("sure")) { b.classList.add("sure"); b.textContent = "한 번 더 누르면 지워요"; clearTimeout(resetT); resetT = setTimeout(() => { b.classList.remove("sure"); b.textContent = "초기화"; }, 3000); return; }
   clearTimeout(resetT); b.classList.remove("sure"); b.textContent = "초기화";
+  todayLog().forEach(e => markDel(dayKey(), e));
   S.log[dayKey()] = []; S.last = Date.now(); S.warned = 0; save();
 });
-$("#undo").addEventListener("click", () => { todayLog().pop(); const l = todayLog(); S.last = l.length ? l[l.length - 1].t : 0; save(); });
+$("#undo").addEventListener("click", () => { markDel(dayKey(), todayLog().pop()); const l = todayLog(); S.last = l.length ? l[l.length - 1].t : 0; save(); });
 
 /* ---------- 출퇴근: 출근 버튼을 누른 날은 그 시각부터 근무 + 점심 시간 뒤가 퇴근 ---------- */
 // 아래 블록은 순수 함수만 둔다. 시험: tests/widget/worktime.test.mjs (node --test)
@@ -249,10 +257,10 @@ function offDue(s, now){
 // @worktime-end
 const hm = t => new Date(t).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", hour12: false });
 function punchIn(){
-  S.work = { in: Date.now(), told: false }; S.warned = 0; save();
+  S.work = { in: Date.now(), told: false }; S.warned = 0; save(); markSettings();
   flash(`퇴근 ${hm(S.work.in + shiftMs(S))} (${hm(S.work.in)} 출근)`);
 }
-function punchCancel(){ S.work = null; S.warned = 0; save(); }
+function punchCancel(){ S.work = null; S.warned = 0; save(); markSettings(); }
 let cancelT = 0, cancelSure = false;
 function renderWork(){
   const el = $("#work"), now = Date.now(), p = punchOf(S, now);
@@ -269,6 +277,222 @@ $("#work").addEventListener("click", e => {
   if (!cancelSure) { cancelSure = true; renderWork(); cancelT = setTimeout(() => { cancelSure = false; renderWork(); }, 3000); return; }
   cancelSure = false; punchCancel();
 });
+
+/* ---------- 계정 · 동기화: 구글 로그인 → Supabase(drinks · settings 표). 설계: docs/동기화.md ---------- */
+// 공개해도 되는 값(브라우저용 publishable 키). 표는 RLS 로 본인 것만 읽고 쓴다
+const SB = "https://yxnkzkbujfktunlwuqca.supabase.co", SB_KEY = "sb_publishable_rZN2QjzSA6xxfIFUE_d_Jw_G6iEvlTz";   // 공개용 publishable 키(권한은 RLS). gitleaks:allow
+const AUTH_SCHEME = "dufa-auth", AUTH_REDIRECT = "dufa-auth://callback";
+// 아래 블록은 순수 함수만 둔다. 시험: tests/widget/sync.test.mjs
+// @sync-start
+// 기기마다 다를 수 있는 것(스킨 · 섬 모드 · 항상 위)은 맞추지 않는다
+const SYNC_RANGE = { goal: [500, 5000], cup: [50, 1000], every: [0, 120], from: [0, 23], to: [1, 24], workH: [1, 16], lunchH: [0, 3] };
+const pickSettings = s => Object.fromEntries(Object.keys(SYNC_RANGE).map(k => [k, s[k]]));
+function applySettings(s, data){
+  for (const [k, [lo, hi]] of Object.entries(SYNC_RANGE)) { const v = data?.[k]; if (typeof v === "number" && v >= lo && v <= hi) s[k] = v; }
+}
+const validWork = w => w && typeof w.in === "number" && w.in > 0 ? { in: w.in, told: !!w.told } : null;
+const uuid = () => {
+  const b = crypto.getRandomValues(new Uint8Array(16)); b[6] = b[6] & 15 | 64; b[8] = b[8] & 63 | 128;
+  const h = [...b].map(x => x.toString(16).padStart(2, "0")).join("");
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+};
+// 서버 시각 문자열(마이크로초까지)을 어느 브라우저에서나 읽게 밀리초로 자른다
+const isoMs = s => Date.parse(String(s).replace(/(\.\d{3})\d+/, "$1"));
+const toRow = (day, e, deleted = false) => ({ id: e.id, day, t: new Date(e.t).toISOString(), ml: e.ml, deleted });
+// 서버 줄을 로컬 기록에 합친다. 같은 id 는 서버 것으로 바꾸고 deleted 면 뺀다. 아직 안 올린 로컬 변경(pending)은 그대로 둔다
+// uid: 받은 계정. 기록에 u 로 남겨 다른 계정으로 로그인했을 때 섞이지 않게 한다
+function mergeRows(log, rows, pending = {}, uid){
+  const out = {}; for (const k in log) out[k] = log[k].slice();
+  for (const r of rows) {
+    if (pending[r.id]) continue;
+    for (const k in out) { const i = out[k].findIndex(e => e.id === r.id); if (i >= 0) out[k].splice(i, 1); }
+    if (!r.deleted && r.ml > 0) (out[r.day] ||= []).push({ id: r.id, ml: r.ml, t: isoMs(r.t), ...(uid ? { u: uid } : {}) });
+  }
+  for (const k in out) out[k].sort((a, b) => a.t - b.t);
+  return out;
+}
+// uid 계정으로 로그인할 때: 다른 계정 기록(u 가 다름)은 이 기기에서 빼고(그 계정 서버에 남아 있다),
+// 이 계정 것과 로그아웃 중에 마신 것(u 없음)만 올린다
+function forAccount(log, uid){
+  const out = {}, mine = [];
+  for (const k in log) {
+    out[k] = log[k].filter(e => !e.u || e.u === uid);
+    for (const e of out[k]) mine.push([k, e]);
+    if (!out[k].length) delete out[k];
+  }
+  return { log: out, mine };
+}
+// 로그인(PKCE): 코드 검증값의 SHA-256. 앱 웹뷰는 crypto.subtle 이 없을 수 있어 직접 계산한다
+function sha256(bytes){
+  const P = []; for (let n = 2; P.length < 64; n++) if (P.every(p => n % p)) P.push(n);
+  const frac = x => (x - Math.floor(x)) * 4294967296 | 0;
+  const K = P.map(p => frac(Math.cbrt(p))), h = P.slice(0, 8).map(p => frac(Math.sqrt(p)));
+  const l = bytes.length, m = new Uint8Array(((l + 9 + 63) >> 6) << 6), dv = new DataView(m.buffer);
+  m.set(bytes); m[l] = 0x80; dv.setUint32(m.length - 4, l * 8 >>> 0); dv.setUint32(m.length - 8, Math.floor(l * 8 / 4294967296));
+  const w = new Int32Array(64), r = (x, n) => x >>> n | x << 32 - n;
+  for (let o = 0; o < m.length; o += 64) {
+    for (let i = 0; i < 16; i++) w[i] = dv.getInt32(o + i * 4);
+    for (let i = 16; i < 64; i++) { const a = w[i - 15], b = w[i - 2]; w[i] = (r(a, 7) ^ r(a, 18) ^ a >>> 3) + w[i - 16] + (r(b, 17) ^ r(b, 19) ^ b >>> 10) + w[i - 7] | 0; }
+    let [a, b, c, d, e, f, g, k] = h;
+    for (let i = 0; i < 64; i++) {
+      const t1 = k + (r(e, 6) ^ r(e, 11) ^ r(e, 25)) + (e & f ^ ~e & g) + K[i] + w[i] | 0;
+      const t2 = (r(a, 2) ^ r(a, 13) ^ r(a, 22)) + (a & b ^ a & c ^ b & c) | 0;
+      k = g; g = f; f = e; e = d + t1 | 0; d = c; c = b; b = a; a = t1 + t2 | 0;
+    }
+    [a, b, c, d, e, f, g, k].forEach((x, i) => { h[i] = h[i] + x | 0; });
+  }
+  const out = new Uint8Array(32), ov = new DataView(out.buffer); h.forEach((x, i) => ov.setInt32(i * 4, x)); return out;
+}
+const b64url = b => btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+function parseCallback(u){
+  const url = new URL(u), p = new URLSearchParams(url.search || url.hash.slice(1));
+  return { code: p.get("code"), error: p.get("error_description") || p.get("error") };
+}
+// @sync-end
+const ls = {
+  get(k){ try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
+  set(k, v){ try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch {} }
+};
+let auth = ls.get("dufa-auth");                       // { access, refresh, exp, email }
+const freshSync = () => ({ pending: {}, since: null, settingsAt: null, settingsDirty: false, at: 0, err: "" });
+let sync = { ...freshSync(), ...(ls.get("dufa-sync") || {}) };
+const saveSync = () => ls.set("dufa-sync", sync);
+// 예전 기록에도 id 를 붙이고 바로 저장한다(저장 전에 꺼지면 다음 실행에 다른 id 가 붙어 서버와 겹친다)
+{ let added = 0; for (const k in S.log) for (const e of S.log[k]) if (!e.id) { e.id = uuid(); added++; } if (added) store.set(S); }
+
+async function sbToken(grant, body){
+  const r = await fetch(`${SB}/auth/v1/token?grant_type=${grant}`, { method: "POST", headers: { apikey: SB_KEY, "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) { const e = new Error(j.error_description || j.msg || j.error || `로그인 오류 ${r.status}`); e.status = r.status; throw e; }
+  return j;
+}
+function keepSession(j){
+  auth = { access: j.access_token, refresh: j.refresh_token, exp: Date.now() + (j.expires_in || 3600) * 1000,
+           email: j.user?.email || auth?.email || "", uid: j.user?.id || auth?.uid || "" };
+  ls.set("dufa-auth", auth);
+}
+async function accessToken(){
+  if (Date.now() > auth.exp - 60000) {
+    try { keepSession(await sbToken("refresh_token", { refresh_token: auth.refresh })); }
+    catch (e) { if (e.status >= 400 && e.status < 500) signedOut("다시 로그인해 주세요"); throw e; }   // 만료 · 취소된 로그인
+  }
+  return auth.access;
+}
+async function api(path, opt = {}){
+  const r = await fetch(`${SB}/rest/v1/${path}`, { ...opt, headers: { apikey: SB_KEY, Authorization: `Bearer ${await accessToken()}`, "Content-Type": "application/json", ...opt.headers } });
+  if (!r.ok) throw new Error(`서버 오류 ${r.status}`);
+  const text = await r.text();   // 올리기(return=minimal)는 본문이 비어 있다
+  return text ? JSON.parse(text) : null;
+}
+function markPut(day, e){ if (!auth) return; sync.pending[e.id] = toRow(day, e); saveSync(); syncSoon(); }
+function markDel(day, e){ if (!auth || !e?.id) return; sync.pending[e.id] = toRow(day, e, true); saveSync(); syncSoon(); }
+function markSettings(){ if (!auth) return; sync.settingsDirty = true; saveSync(); syncSoon(); }
+let syncing = null, syncT = 0;
+function syncSoon(ms = 1500){ clearTimeout(syncT); syncT = setTimeout(syncNow, ms); }
+// 올리기(안 올린 기록 · 설정) → 받기(최근 8일 중 바뀐 것 · 설정). 같은 기록을 두 번 주고받아도 결과가 같다
+function syncNow(){
+  if (!auth || syncing) return syncing;
+  const me = auth.uid;   // 도중에 로그아웃해도 이 차례는 시작한 계정 기준으로 끝낸다
+  syncing = (async () => {
+    try {
+      const rows = Object.values(sync.pending);
+      if (rows.length) {
+        await api("drinks?on_conflict=id", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify(rows) });
+        for (const r of rows) if (sync.pending[r.id] === r) delete sync.pending[r.id];
+        const sent = new Set(rows.map(r => r.id));   // 올린 기록은 이 계정 것으로 표시한다(받기 전에 로그아웃해도 섞이지 않게)
+        for (const k in S.log) for (const e of S.log[k]) if (sent.has(e.id)) e.u = me;
+        store.set(S);
+      }
+      if (sync.settingsDirty) {
+        sync.settingsDirty = false;
+        try {
+          const [row] = await api("settings?on_conflict=user_id", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=representation" }, body: JSON.stringify({ data: pickSettings(S), work: S.work }) });
+          sync.settingsAt = row.updated_at;
+        } catch (e) { sync.settingsDirty = true; throw e; }
+      }
+      const from = dayKey(new Date(Date.now() - 7 * 864e5));
+      const since = sync.since ? `&updated_at=gt.${encodeURIComponent(new Date(isoMs(sync.since) - 10000).toISOString())}` : "";
+      const got = await api(`drinks?select=id,day,t,ml,deleted,updated_at&day=gte.${from}${since}&order=updated_at.asc&limit=5000`);
+      if (got.length) {
+        S.log = mergeRows(S.log, got, sync.pending, me); sync.since = got[got.length - 1].updated_at;
+        const l = todayLog(); if (l.length) S.last = Math.max(S.last || 0, l[l.length - 1].t);
+      }
+      const [st] = await api("settings?select=data,work,updated_at");
+      if (st && !sync.settingsDirty && (!sync.settingsAt || isoMs(st.updated_at) > isoMs(sync.settingsAt))) {
+        applySettings(S, st.data); S.work = validWork(st.work); sync.settingsAt = st.updated_at; fillSettings();
+      }
+      sync.at = Date.now(); sync.err = "";
+      store.set(S); render();
+    } catch (e) { sync.err = e.message || "맞추지 못했어요"; console.error(e); }
+    finally { saveSync(); syncing = null; renderAccount(); }
+  })();
+  return syncing;
+}
+const canSignIn = () => !!desktop?.auth || /^https?:$/.test(location.protocol);
+async function signIn(){
+  const verifier = b64url(crypto.getRandomValues(new Uint8Array(32)));
+  const challenge = b64url(sha256(new TextEncoder().encode(verifier)));
+  const redirect = desktop?.auth ? AUTH_REDIRECT : location.origin + location.pathname;
+  const url = `${SB}/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent(redirect)}&code_challenge=${challenge}&code_challenge_method=s256`;
+  if (!desktop?.auth) { try { sessionStorage.setItem("dufa-pkce", verifier); } catch {} location.href = url; return; }
+  let cb;
+  try { cb = await desktop.auth.signIn({ url, scheme: AUTH_SCHEME }); }
+  catch (e) { if (String(e?.message || e) !== "cancel") accountMsg("로그인 창을 열지 못했어요"); return; }
+  await finishSignIn(cb, verifier);
+}
+async function finishSignIn(cb, verifier){
+  try {
+    const { code, error } = parseCallback(cb);
+    if (!code) throw new Error(error || "로그인이 취소됐어요");
+    keepSession(await sbToken("pkce", { auth_code: code, code_verifier: verifier }));
+  } catch (e) { accountMsg(e.message); return; }
+  // 이 기기 기록(최근 8일)을 계정에 올리고, 계정에 있는 기록 · 설정을 받는다. 계정에 설정이 없으면 이 기기 설정을 올린다
+  sync = freshSync();
+  const own = forAccount(S.log, auth.uid);
+  S.log = own.log; store.set(S);
+  for (const [k, e] of own.mine) sync.pending[e.id] = toRow(k, e);
+  saveSync(); render(); await syncNow();
+  if (auth && !sync.settingsAt) { markSettings(); }
+}
+function signedOut(msg){
+  auth = null; sync = freshSync(); ls.set("dufa-auth", null); ls.set("dufa-sync", null); accountMsg(msg || "");
+}
+async function signOut(){
+  // 이 기기 로그인만 끊는다(scope=local: 폰 · 워치는 그대로). 만료된 토큰이면 먼저 바꿔서 서버 쪽 refresh 토큰도 폐기되게 한다
+  let tok = null; try { tok = await accessToken(); } catch {}
+  signedOut("로그아웃했어요. 이 기기 기록은 그대로 있어요");
+  if (tok) fetch(`${SB}/auth/v1/logout?scope=local`, { method: "POST", headers: { apikey: SB_KEY, Authorization: `Bearer ${tok}` } }).catch(() => {});
+}
+let acctMsg = "";
+function accountMsg(m){ acctMsg = m; renderAccount(); }
+function renderAccount(){
+  const el = $("#acct"); if (!el) return;
+  const esc = t => String(t).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+  const msg = acctMsg ? `<small>${esc(acctMsg)}</small>` : "";
+  if (!auth) {
+    el.innerHTML = canSignIn()
+      ? `<button class="btn" id="login">구글로 로그인</button><small>폰 · 워치와 기록을 맞춰요</small>${msg}`
+      : `<small>로그인은 Mac 앱 2.3 이상에서 돼요</small>`;
+    return;
+  }
+  const state = Object.keys(sync.pending).length || sync.settingsDirty ? "맞추는 중이에요" : sync.err ? "맞추지 못했어요. 곧 다시 해요" : sync.at ? `${hm(sync.at)}에 맞췄어요` : "";
+  el.innerHTML = `<span class="who">${esc(auth.email || "로그인됨")}</span><small>${state}</small><button class="link" id="logout">로그아웃</button>`;
+}
+$("#set").addEventListener("click", e => {
+  if (e.target.id === "login") { acctMsg = ""; signIn(); }
+  if (e.target.id === "logout") signOut();
+});
+// 웹 페이지로 열었을 때: 구글에서 돌아온 주소(?code=)를 받아 로그인을 마친다
+if (/^https?:$/.test(location.protocol) && new URLSearchParams(location.search).has("code")) {
+  let v = null; try { v = sessionStorage.getItem("dufa-pkce"); sessionStorage.removeItem("dufa-pkce"); } catch {}
+  const back = location.href; history.replaceState(null, "", location.pathname);
+  if (v) finishSignIn(back, v);
+}
+addEventListener("focus", () => syncSoon(300));
+function fillSettings(){
+  $("#sGoal").value = S.goal / 1000;
+  [["#sCup", "cup"], ["#sEvery", "every"], ["#sFrom", "from"], ["#sTo", "to"], ["#sWork", "workH"], ["#sLunch", "lunchH"]].forEach(([id, k]) => { $(id).value = S[k]; });
+}
 
 /* ---------- 시듦: 업무 시간 안에서 마지막 한 잔 뒤 흐른 시간 ---------- */
 const interval = () => +S.every || 60;
@@ -344,7 +568,7 @@ function render(){
   const days = [...Array(7)].map((_, i) => { const d = new Date(); d.setDate(d.getDate() - 6 + i); return d; });
   const max = Math.max(g, ...days.map(d => total(dayKey(d))));
   $("#bars").innerHTML = days.map((d, i) => { const v = total(dayKey(d)); return `<div class="b ${i === 6 ? "today" : ""}" title="${fmtC(v)}"><i class="${v >= g ? "ok" : ""}" style="height:${Math.max(6, v / max * 34)}px"></i><em>${"일월화수목금토"[d.getDay()]}</em></div>`; }).join("");
-  renderNext(); renderWork(); updateTray();
+  renderNext(); renderWork(); renderAccount(); updateTray();
 }
 $("#sip").addEventListener("click", () => drink(+S.cup));
 function setMode(m){ S.mode = m; store.set(S); lastTray = ""; render(); if (desktop?.window && document.body.classList.contains("app")) applyWindow(); (m === "island" ? $("#sip") : $("#mini")).focus(); }
@@ -368,10 +592,12 @@ function renderNext(){
 }
 
 // 알림: 간격이 지났을 때 한 번, 그 뒤로 시듦 단계가 올라갈 때마다 한 번씩
+let ticks = 0;
 function check(){
   render();
+  if (++ticks % 3 === 0) syncSoon(0);   // 1분마다 다른 기기 기록 받기
   if (offDue(S, Date.now())) {
-    S.work.told = true; store.set(S);
+    S.work.told = true; store.set(S); markSettings();   // 다른 기기가 또 알리지 않게
     const body = `퇴근 시간이에요. 오늘 물 ${fmtL(total())} / ${fmtL(S.goal)}`;
     if (notifOn) desktop.notification.show({ body }).catch(console.error);
     flash("퇴근 시간이에요"); render();
@@ -405,9 +631,9 @@ $("#skins").addEventListener("click", e => { const b = e.target.closest("[data-s
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", render);
 new MutationObserver(render).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
 $("#gear").addEventListener("click", () => { const s = $("#set"); s.hidden = !s.hidden; $("#gear").setAttribute("aria-expanded", !s.hidden); $("#gear").setAttribute("aria-pressed", !s.hidden); });
-const bind = (id, k) => { const el = $(id); el.value = S[k]; el.addEventListener("change", () => { const v = +el.value; if (isNaN(v) || v < +el.min || v > +el.max) { el.value = S[k]; return; } S[k] = v; S.warned = 0; save(); }); };
+const bind = (id, k) => { const el = $(id); el.value = S[k]; el.addEventListener("change", () => { const v = +el.value; if (isNaN(v) || v < +el.min || v > +el.max) { el.value = S[k]; return; } S[k] = v; S.warned = 0; save(); markSettings(); }); };
 // 목표는 리터로 입력받아 ml로 저장
-{ const el = $("#sGoal"); el.value = S.goal / 1000; el.addEventListener("change", () => { const v = +el.value; if (isNaN(v) || v < .5 || v > 5) { el.value = S.goal / 1000; return; } S.goal = Math.round(v * 1000); S.warned = 0; save(); }); } bind("#sCup", "cup"); bind("#sEvery", "every"); bind("#sFrom", "from"); bind("#sTo", "to"); bind("#sWork", "workH"); bind("#sLunch", "lunchH");
+{ const el = $("#sGoal"); el.value = S.goal / 1000; el.addEventListener("change", () => { const v = +el.value; if (isNaN(v) || v < .5 || v > 5) { el.value = S.goal / 1000; return; } S.goal = Math.round(v * 1000); S.warned = 0; save(); markSettings(); }); } bind("#sCup", "cup"); bind("#sEvery", "every"); bind("#sFrom", "from"); bind("#sTo", "to"); bind("#sWork", "workH"); bind("#sLunch", "lunchH");
 
 /* ---------- 데스크톱 앱 ---------- */
 function drawIcon(size, bw){
@@ -545,7 +771,8 @@ async function offerInstall(){
 }
 
 render(); setInterval(check, 20000);
-window.claude?.use?.("desktop").then(d => { desktop = d; if (d?.window && d?.tray) setupApp(); else offerInstall(); }).catch(console.error);
+window.claude?.use?.("desktop").then(d => { desktop = d; if (d?.window && d?.tray) setupApp(); else offerInstall(); renderAccount(); }).catch(console.error);
+syncSoon(0);
 }
 </script>
 </body>
