@@ -55,7 +55,10 @@ test("설정은 범위 안 숫자만 받고, 기기별 설정(스킨 · 모드)�
 });
 
 test("출근 기록 검사", () => {
-  assert.deepEqual(F.validWork({ in: T, told: 1, x: 1 }), { in: T, told: true });
+  assert.deepEqual(F.validWork({ in: T, told: 1, x: 1 }), { in: T, told: true, soon: false, ext: 0, out: null });
+  // 퇴근 · 야근(#23): 퇴근은 출근 뒤 시각만, 야근 미룸은 0~24시간만 받는다
+  assert.deepEqual(F.validWork({ in: T, out: T + 5, ext: 3600000, soon: 1 }), { in: T, told: false, soon: true, ext: 3600000, out: T + 5 });
+  assert.deepEqual(F.validWork({ in: T, out: T - 5, ext: 99 * 3600000 }), { in: T, told: false, soon: false, ext: 0, out: null });
   assert.equal(F.validWork({ in: "x" }), null);
   assert.equal(F.validWork(null), null);
 });

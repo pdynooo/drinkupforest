@@ -90,6 +90,28 @@ class RepoTest {
         assertTrue(http.calls.last { it.first == "POST" && it.second.contains("settings") }.third!!.contains("\"work\":null"))
     }
 
+    @Test fun `퇴근 야근 퇴근 취소가 상태와 서버 본문에 남는다`() {
+        var t = now
+        val http = FakeHttp { m, u -> when {
+            u.contains("/auth/v1/token") -> HttpResult(200, tokenBody)
+            m == "POST" && u.contains("settings") -> HttpResult(201, """[{"updated_at":"2026-12-07T01:00:01+00:00"}]""")
+            m == "GET" -> HttpResult(200, "[]")
+            else -> HttpResult(201, "")
+        } }
+        val r = Repo(MemKV(), http, { t }, SEOUL)
+        r.finishSignIn("dufa-auth://callback?code=c1", "v1")
+        r.punchIn(); val plan = planOut(r.state, r.state.work!!)
+        t = plan + 5 * 60_000; r.overtime()
+        assertEquals(plan + 5 * 60_000 + HOUR, planOut(r.state, r.state.work!!))
+        t += 30 * 60_000; r.punchOut()
+        assertEquals(t, r.state.work!!.out); assertEquals(35 * 60_000L, overtimeMs(r.state, t + HOUR))
+        r.overtime(); assertEquals(t, r.state.work!!.out)            // 퇴근한 뒤 야근은 무시
+        assertTrue(r.syncNow())
+        val body = http.calls.last { it.first == "POST" && it.second.contains("settings") }.third!!
+        assertTrue(body, body.contains("\"out\":$t"))
+        r.unpunchOut(); assertNull(r.state.work!!.out); assertTrue(r.state.work!!.told)
+    }
+
     @Test fun `로그인 중에 기기에서 바꾸면 맞추기를 예약하고, 맞추기 결과로는 예약하지 않는다`() {
         val http = FakeHttp { m, u -> when {
             u.contains("/auth/v1/token") -> HttpResult(200, tokenBody)

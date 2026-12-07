@@ -53,6 +53,9 @@ import com.pdynooo.drinkupforest.core.frameName
 import com.pdynooo.drinkupforest.core.half
 import com.pdynooo.drinkupforest.core.message
 import com.pdynooo.drinkupforest.core.punchOf
+import com.pdynooo.drinkupforest.core.SOON
+import com.pdynooo.drinkupforest.core.fmtDur
+import com.pdynooo.drinkupforest.core.overtimeMs
 import com.pdynooo.drinkupforest.core.today
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -118,7 +121,16 @@ private fun WearScreen(repo: Repo, background: (() -> Unit) -> Unit) {
                 val p = punchOf(s, now)
                 if (p == null) Chip(onClick = { repo.punchIn(); background { repo.syncNow() } }, label = { Text("출근했어요") },
                     secondaryLabel = { Text("누르면 퇴근 알림") }, colors = ChipDefaults.secondaryChipColors(), modifier = Modifier.fillMaxWidth())
-                else Chip(onClick = {}, label = { Text("퇴근 ${hm.format(Date(p.out))}") }, secondaryLabel = { Text("${hm.format(Date(p.`in`))} 출근") },
+                else if (p.done) Chip(onClick = {}, label = { Text("퇴근 ${hm.format(Date(p.out))}") },
+                    secondaryLabel = { Text(overtimeMs(s, now).let { if (it >= 60_000) "야근 ${fmtDur(it)}" else "${hm.format(Date(p.`in`))} 출근" }) },
+                    colors = ChipDefaults.secondaryChipColors(), modifier = Modifier.fillMaxWidth())
+                else Chip(onClick = { repo.punchOut(); background { repo.syncNow() } }, label = { Text("퇴근했어요") },
+                    secondaryLabel = { Text((if ((s.work?.ext ?: 0) > 0) "야근 · " else "") + "예정 ${hm.format(Date(p.plan))}") },
+                    colors = ChipDefaults.secondaryChipColors(), modifier = Modifier.fillMaxWidth())
+            }
+            // 10분 전부터 야근(1시간 미루기)
+            if (punchOf(s, now)?.let { !it.done && now >= it.plan - SOON } == true) item {
+                Chip(onClick = { repo.overtime(); background { repo.syncNow() } }, label = { Text("야근") }, secondaryLabel = { Text("1시간 뒤 다시 물어봐요") },
                     colors = ChipDefaults.secondaryChipColors(), modifier = Modifier.fillMaxWidth())
             }
             item { Spacer8() }

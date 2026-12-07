@@ -1,6 +1,7 @@
 package com.pdynooo.drinkupforest.core
 
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -54,11 +55,17 @@ fun validWork(w: JsonElement?): Work? {
     if (p.isString) return null
     val t = p.doubleOrNull?.toLong() ?: return null
     if (t <= 0) return null
-    val told = (o["told"] as? JsonPrimitive)?.let { it.content == "true" || (it.doubleOrNull ?: 0.0) != 0.0 } ?: false
-    return Work(t, told)
+    val flag = { k: String -> (o[k] as? JsonPrimitive)?.let { it.content == "true" || (it.doubleOrNull ?: 0.0) != 0.0 } ?: false }
+    val num = { k: String -> (o[k] as? JsonPrimitive)?.takeIf { !it.isString }?.doubleOrNull?.toLong() }
+    // 퇴근 · 야근(#23): 야근 미룸은 0~24시간, 퇴근은 출근 뒤 시각만 받는다
+    val ext = num("ext")?.takeIf { it in 1..24 * HOUR } ?: 0
+    val out = num("out")?.takeIf { it > t }
+    return Work(t, flag("told"), flag("soon"), ext, out)
 }
 
-fun workJson(w: Work?): JsonElement? = w?.let { buildJsonObject { put("in", it.`in`); put("told", it.told) } }
+fun workJson(w: Work?): JsonElement? = w?.let {
+    buildJsonObject { put("in", it.`in`); put("told", it.told); put("soon", it.soon); put("ext", it.ext); put("out", it.out?.let { o -> JsonPrimitive(o) } ?: JsonNull) }
+}
 
 fun uuid(): String = UUID.randomUUID().toString()
 
