@@ -26,7 +26,9 @@
     globalShortcut: { register: (acc, fn) => native("shortcut", acc, keep(fn)) },
     app: { dock: { setIcon: url => native("dock:icon", url) } },
     permissions: { state: async () => ALL, request: async () => ALL, manage: async () => {} },
-    install: { state: async () => "installed" }
+    install: { state: async () => "installed" },
+    // 이 앱에만 있는 기능(2.3.0+): 시스템 로그인 창을 열고, 돌아온 주소를 준다. 취소하면 "cancel" 로 실패
+    auth: { signIn: o => native("auth:start", o || {}) }
   };
   window.claude = { use: async name => (name === "desktop" ? desktop : null) };
 

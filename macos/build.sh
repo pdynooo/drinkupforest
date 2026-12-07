@@ -22,8 +22,8 @@ if [ "${1:-}" = package ]; then package; exit 0; fi
 rm -rf dist build && mkdir -p dist build "$APP/Contents/MacOS" "$APP/Contents/Resources"
 
 for arch in arm64 x86_64; do
-  swiftc -O -swift-version 5 -target "$arch-apple-macos12" -o "build/app-$arch" main.swift Updater.swift \
-    -framework AppKit -framework WebKit -framework Carbon -framework UserNotifications
+  swiftc -O -swift-version 5 -target "$arch-apple-macos12" -o "build/app-$arch" main.swift Updater.swift AuthCheck.swift \
+    -framework AppKit -framework WebKit -framework Carbon -framework UserNotifications -framework AuthenticationServices
 done
 lipo -create build/app-arm64 build/app-x86_64 -output "$APP/Contents/MacOS/DrinkUpForest"
 
