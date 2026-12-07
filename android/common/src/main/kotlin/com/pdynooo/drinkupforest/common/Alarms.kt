@@ -50,13 +50,16 @@ object Alarms {
         val repo = Dufa.repo(context)
         val now = System.currentTimeMillis()
         val s = repo.state
+        // 보냈다는 표시를 먼저 남긴다(알림에서 예외가 나도 같은 알림이 되풀이되지 않게)
         if (offDue(s, now)) {
             repo.markTold()
-            notify(context, OFF, "퇴근 시간이에요", "오늘 물 ${fmtL(today(s, now))} / ${fmtL(s.goal)}")
+            runCatching { notify(context, OFF, "퇴근 시간이에요", "오늘 물 ${fmtL(today(s, now))} / ${fmtL(s.goal)}") }
+            SyncWorker.soon(context)   // told 를 다른 기기에 바로 알린다
         }
-        waterNudge(repo.state, now)?.let { level ->
-            notify(context, WATER, "물 마실 시간", nudgeText(repo.state, now))
+        val w = repo.state
+        waterNudge(w, now)?.let { level ->
             repo.setWarned(level)
+            runCatching { notify(context, WATER, "물 마실 시간", nudgeText(w, now)) }
         }
         schedule(context)
     }
@@ -82,8 +85,10 @@ class AlarmReceiver : BroadcastReceiver() {
         val done = goAsync()
         Thread {
             try {
-                // 다른 기기가 퇴근 알림을 이미 보냈는지 먼저 받아 본다(네트워크가 없으면 이 기기 상태로)
-                runCatching { Dufa.repo(context).syncNow() }
+                // 다른 기기가 퇴근 알림을 이미 보냈는지 먼저 받아 본다. 3초 안에 못 받으면 이 기기 상태로 알린다
+                // (받기는 뒤에서 계속되고, 알림을 늦추거나 goAsync 시간을 넘기지 않는다)
+                val sync = Thread { runCatching { Dufa.repo(context).syncNow() } }.apply { start() }
+                sync.join(3000)
                 Alarms.fire(context)
             } finally { done.finish() }
         }.start()

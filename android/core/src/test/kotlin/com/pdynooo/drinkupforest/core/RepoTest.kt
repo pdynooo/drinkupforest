@@ -74,6 +74,28 @@ class RepoTest {
         assertEquals(250, today(r.state, now, SEOUL))
     }
 
+    @Test fun `출근하면 서버로 가는 설정에 출근 시각이 실린다`() {
+        val http = FakeHttp { m, u -> when {
+            u.contains("/auth/v1/token") -> HttpResult(200, tokenBody)
+            m == "POST" && u.contains("settings") -> HttpResult(201, """[{"updated_at":"2026-12-07T01:00:01+00:00"}]""")
+            m == "GET" -> HttpResult(200, "[]")
+            else -> HttpResult(201, "")
+        } }
+        val r = Repo(MemKV(), http, { now }, SEOUL)
+        r.finishSignIn("dufa-auth://callback?code=c1", "v1")
+        r.punchIn(); assertTrue(r.syncNow())
+        val body = http.calls.last { it.first == "POST" && it.second.contains("settings") }.third!!
+        assertTrue(body, body.contains("\"work\":{\"in\":$now"))
+        r.punchCancel(); r.syncNow()
+        assertTrue(http.calls.last { it.first == "POST" && it.second.contains("settings") }.third!!.contains("\"work\":null"))
+    }
+
+    @Test fun `설정을 바꾸면 물 알림 단계를 처음부터 센다`() {
+        val r = Repo(MemKV(), clock = { now }, zone = SEOUL)
+        r.setWarned(2); r.updateSettings { it.copy(every = 30) }
+        assertEquals(0, r.state.warned)
+    }
+
     @Test fun `설정 범위 밖 값은 받지 않는다`() {
         val r = Repo(MemKV(), clock = { now }, zone = SEOUL)
         r.updateSettings { it.copy(goal = 99999, cup = 300) }

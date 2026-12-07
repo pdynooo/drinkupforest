@@ -75,8 +75,8 @@ class ForestWidget : GlanceAppWidget() {
 class SipAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
         val repo = Dufa.repo(context)
+        // 위젯은 drink 뒤 App 의 onChange 가 다시 그린다
         repo.drink(repo.state.cup)
-        ForestWidget().updateAll(context)
         withContext(Dispatchers.IO) { runCatching { repo.syncNow() } }
     }
 }

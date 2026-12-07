@@ -14,21 +14,25 @@ import androidx.wear.tiles.TileBuilders
 import androidx.wear.tiles.TileService
 import com.google.common.util.concurrent.ListenableFuture
 import com.pdynooo.drinkupforest.common.Dufa
+import com.pdynooo.drinkupforest.common.SyncWorker
 import com.pdynooo.drinkupforest.core.cups
 import com.pdynooo.drinkupforest.core.fmtL
 import com.pdynooo.drinkupforest.core.half
 import com.pdynooo.drinkupforest.core.today
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 /** 타일: 오늘 양과 「+1컵」. 버튼을 누르면 타일이 다시 불리며(LoadAction) 그때 한 컵을 기록한다 */
 class SipTile : TileService() {
     override fun onTileRequest(req: RequestBuilders.TileRequest): ListenableFuture<TileBuilders.Tile> =
         SuspendToFutureAdapter.launchFuture(Dispatchers.Default) {
             val repo = Dufa.repo(applicationContext)
-            if (req.currentState.lastClickableId == SIP) {
+            // 누른 버튼 id 에 그린 시각을 넣어, 같은 누름으로 타일이 다시 불려도 한 번만 기록한다
+            val clicked = req.currentState.lastClickableId
+            val done = getSharedPreferences("dufa-tile", MODE_PRIVATE)
+            if (clicked.startsWith(SIP) && clicked != done.getString("last", null)) {
+                done.edit().putString("last", clicked).commit()
                 repo.drink(repo.state.cup)
-                withContext(Dispatchers.IO) { runCatching { repo.syncNow() } }
+                SyncWorker.soon(applicationContext)   // 타일은 바로 돌려주고 맞추기는 뒤에서
             }
             val s = repo.state; val t = today(s, System.currentTimeMillis())
             TileBuilders.Tile.Builder()
@@ -51,7 +55,7 @@ class SipTile : TileService() {
             .setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
             .setVerticalAlignment(LayoutElementBuilders.VERTICAL_ALIGN_CENTER)
             .setModifiers(ModifiersBuilders.Modifiers.Builder()
-                .setClickable(ModifiersBuilders.Clickable.Builder().setId(SIP).setOnClick(ActionBuilders.LoadAction.Builder().build()).build())
+                .setClickable(ModifiersBuilders.Clickable.Builder().setId("$SIP:${System.currentTimeMillis()}").setOnClick(ActionBuilders.LoadAction.Builder().build()).build())
                 .setBackground(ModifiersBuilders.Background.Builder().setColor(argb(0xFF6AAEFF.toInt()))
                     .setCorner(ModifiersBuilders.Corner.Builder().setRadius(dp(24f)).build()).build())
                 .setSemantics(ModifiersBuilders.Semantics.Builder().setContentDescription("물 한 컵 기록").build())

@@ -52,8 +52,8 @@ fun half(n: Double): String {
 }
 fun fmtC(ml: Int, cup: Int) = "${half(cups(ml, cup))}컵"
 fun fmtL(ml: Int): String = if (ml >= 1000) {
-    val v = (ml / 100.0).roundToInt() / 10.0
-    (if (v == v.toLong().toDouble()) v.toLong().toString() else v.toString()) + "L"
+    // 위젯 (ml / 1000).toFixed(1) 과 같게: double 값 그대로(이진 오차 포함) 반올림한다
+    java.math.BigDecimal(ml / 1000.0).setScale(1, java.math.RoundingMode.HALF_UP).toPlainString().removeSuffix(".0") + "L"
 } else "${ml}ml"
 
 /** 숲 아래 한 줄 문구와 색 */

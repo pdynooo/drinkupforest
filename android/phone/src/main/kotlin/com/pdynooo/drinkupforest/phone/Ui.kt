@@ -55,6 +55,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.pdynooo.drinkupforest.common.Dufa
 import com.pdynooo.drinkupforest.core.AppState
+import kotlin.math.roundToInt
+import com.pdynooo.drinkupforest.core.SyncState
+import com.pdynooo.drinkupforest.core.Auth
 import com.pdynooo.drinkupforest.core.DAY
 import com.pdynooo.drinkupforest.core.Repo
 import com.pdynooo.drinkupforest.core.STAGES
@@ -110,6 +113,8 @@ fun ForestApp(repo: Repo, signIn: () -> Unit, background: (() -> Unit) -> Unit) 
     // version · now 가 바뀔 때만 상태와 시각을 다시 읽는다(그리는 중에 상태를 쓰지 않는다)
     val t = remember(version, now) { System.currentTimeMillis() }
     val s = remember(version, now) { repo.state }
+    // 계정 카드는 이 값들로 다시 그린다(repo 는 늘 같은 객체라 그것만 넘기면 다시 그려지지 않는다)
+    val auth = remember(version) { repo.auth }; val sync = remember(version) { repo.sync }; val msg = remember(version) { repo.message }
 
     MaterialTheme(colorScheme = if (dark) Dark else Light,
         typography = androidx.compose.material3.Typography().let { t -> t.copy(bodyLarge = t.bodyLarge.copy(lineBreak = KoreanBreak), bodyMedium = t.bodyMedium.copy(lineBreak = KoreanBreak), labelLarge = t.labelLarge.copy(lineBreak = KoreanBreak)) }) {
@@ -120,7 +125,7 @@ fun ForestApp(repo: Repo, signIn: () -> Unit, background: (() -> Unit) -> Unit) 
                 WorkCard(repo, s, t)
                 Week(s, t)
                 Settings(repo, s)
-                Account(repo, signIn, background)
+                Account(repo, auth, sync, msg, signIn, background)
             }
         }
     }
@@ -163,13 +168,13 @@ private fun Drinks(repo: Repo, s: AppState, now: Long) {
             Text(half(cups(t, s.cup)), fontSize = 44.sp, fontWeight = FontWeight.Bold)
             Text("컵", fontSize = 18.sp, modifier = Modifier.padding(start = 2.dp, bottom = 8.dp))
             Spacer(Modifier.weight(1f))
-            Text("${fmtL(t)} / ${fmtL(s.goal)} · ${t * 100 / s.goal}%", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 10.dp))
+            Text("${fmtL(t)} / ${fmtL(s.goal)} · ${(t * 100.0 / s.goal).roundToInt()}%", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 10.dp))
         }
         LinearProgressIndicator(progress = { (t.toFloat() / s.goal).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
             trackColor = MaterialTheme.colorScheme.outline, drawStopIndicator = {})
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(1.0, 0.5, 2.0).forEachIndexed { i, c ->
-                val ml = (c * s.cup).toInt()
+                val ml = (c * s.cup).roundToInt()
                 val label = "+${half(c)}컵"
                 if (i == 0) Button({ repo.drink(ml) }, Modifier.weight(1.4f)) { Text(label) }
                 else OutlinedButton({ repo.drink(ml) }, Modifier.weight(1f)) { Text(label) }
@@ -262,8 +267,7 @@ private fun Stepper(label: String, value: String, change: (Int) -> Unit) {
 }
 
 @Composable
-private fun Account(repo: Repo, signIn: () -> Unit, background: (() -> Unit) -> Unit) {
-    val auth = repo.auth; val sync = repo.sync
+private fun Account(repo: Repo, auth: Auth?, sync: SyncState, message: String, signIn: () -> Unit, background: (() -> Unit) -> Unit) {
     val scope = rememberCoroutineScope()
     var code by remember { mutableStateOf("") }
     var pairMsg by remember { mutableStateOf("") }
@@ -302,6 +306,6 @@ private fun Account(repo: Repo, signIn: () -> Unit, background: (() -> Unit) -> 
             }
             if (pairMsg.isNotEmpty()) Text(pairMsg, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        if (repo.message.isNotEmpty()) Text(repo.message, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (message.isNotEmpty()) Text(message, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

@@ -40,6 +40,8 @@ class ForestTest {
     @Test fun `컵 리터 글자`() {
         assertEquals("½컵", fmtC(125, 250)); assertEquals("1½컵", fmtC(375, 250)); assertEquals("2컵", fmtC(500, 250))
         assertEquals("1.5L", fmtL(1500)); assertEquals("2L", fmtL(2000)); assertEquals("750ml", fmtL(750))
+        // 위젯 toFixed 와 같은 반올림(이진 오차 그대로)
+        assertEquals(listOf("1.1L", "1.9L", "2L", "1.3L"), listOf(1150, 1950, 2050, 1250).map(::fmtL))
     }
 
     @Test fun `숲 그림 이름`() {

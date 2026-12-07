@@ -40,6 +40,9 @@ class Repo(
     @Volatile var message: String = ""; private set
     private val listeners = mutableListOf<() -> Unit>()
     private val syncLock = ReentrantLock()
+    // 토큰 갱신(네트워크)은 상태 잠금(this)과 따로 잠근다. 메인 스레드의 drink · undo 가 네트워크를 기다리지 않게.
+    // 잠금 순서는 authLock → this 한 방향만 쓴다
+    private val authLock = Any()
 
     private inline fun <reified T> load(k: String): T? = kv.get(k)?.let { runCatching { DufaJson.decodeFromString<T>(it) }.getOrNull() }
     private inline fun <reified T> keep(k: String, v: T?) = kv.set(k, v?.let { DufaJson.encodeToString(it) })
@@ -47,9 +50,6 @@ class Repo(
     fun onChange(f: () -> Unit) = synchronized(listeners) { listeners += f }
     fun removeListener(f: () -> Unit) = synchronized(listeners) { listeners -= f }
     private fun changed() = synchronized(listeners) { listeners.toList() }.forEach { it() }
-
-    /** 다른 프로세스(타일 · 위젯 · 알람)가 바꾼 저장소를 다시 읽는다 */
-    fun reload() { synchronized(this) { state = load(K_STATE) ?: AppState(); auth = load(K_AUTH); sync = load(K_SYNC) ?: SyncState() }; changed() }
 
     private fun setState(s: AppState) { state = s.copy(log = prune(s.log, clock(), zone)); keep(K_STATE, state) }
     private fun setSync(s: SyncState) { sync = s; keep(K_SYNC, s) }
@@ -96,7 +96,8 @@ class Repo(
         synchronized(this) {
             val n = f(state)
             // 범위 밖 값은 받지 않는다(서버로 가는 값과 같은 규칙)
-            setState(applySettings(state, pickSettings(n)))
+            // 설정이 바뀌면 물 알림 단계를 처음부터 센다(위젯 bind · sGoal 과 같다)
+            setState(applySettings(state, pickSettings(n)).copy(warned = 0))
             markSettings()
         }
         changed()
@@ -132,14 +133,13 @@ class Repo(
     }
 
     /** access 토큰. 끝나기 1분 전이면 refresh 로 바꾼다. refresh 가 4xx 로 거절되면 로그아웃한다(기기 기록은 남김) */
-    @Synchronized
-    fun accessToken(): String {
+    fun accessToken(): String = synchronized(authLock) {
         val a = auth ?: throw HttpError(401, "로그인이 필요해요")
         if (clock() > a.exp - 60_000) {
             try { keepSession(token("refresh_token", buildJsonObject { put("refresh_token", a.refresh) })) }
-            catch (e: HttpError) { if (e.status in 400..499) signedOut("다시 로그인해 주세요"); throw e }
+            catch (e: HttpError) { if (e.status in 400..499) synchronized(this) { signedOut("다시 로그인해 주세요") }; throw e }
         }
-        return auth!!.access
+        auth?.access ?: throw HttpError(401, "로그인이 필요해요")
     }
 
     private fun api(method: String, path: String, body: String? = null, prefer: String? = null): JsonElement? {
@@ -170,7 +170,7 @@ class Repo(
             if (sync.settingsDirty) {
                 synchronized(this) { setSync(sync.copy(settingsDirty = false)) }
                 try {
-                    val body = buildJsonObject { put("data", pickSettings(state)); workJson(state.work)?.let { put("work", it) } ?: put("work", kotlinx.serialization.json.JsonNull) }
+                    val body = buildJsonObject { put("data", pickSettings(state)); put("work", workJson(state.work) ?: kotlinx.serialization.json.JsonNull) }
                     val row = api("POST", "settings?on_conflict=user_id", body.toString(), "resolution=merge-duplicates,return=representation")!!.jsonArray[0].jsonObject
                     synchronized(this) { setSync(sync.copy(settingsAt = row["updated_at"]?.jsonPrimitive?.contentOrNull)) }
                 } catch (e: Exception) { synchronized(this) { setSync(sync.copy(settingsDirty = true)) }; throw e }
@@ -220,14 +220,15 @@ class Repo(
             val cb = parseCallback(callback)
             // 오류 문구는 주소에 실려 오므로(다른 앱이 지어 보낼 수 있다) 그대로 보여 주지 않는다
             val code = cb.code ?: return "로그인이 취소됐어요".also { say(it) }
-            synchronized(this) { keepSession(token("pkce", buildJsonObject { put("auth_code", code); put("code_verifier", verifier) })) }
+            val j = token("pkce", buildJsonObject { put("auth_code", code); put("code_verifier", verifier) })
+            synchronized(authLock) { keepSession(j) }
         } catch (e: Exception) { return (e.message ?: "로그인하지 못했어요").also { say(it) } }
         adopt()
         return null
     }
 
     /** 다른 방법(워치 연결 코드)으로 받은 세션을 쓴다. 응답 JSON 은 /auth/v1/token 과 같은 모양 */
-    fun adoptSession(tokenResponse: JsonObject) { synchronized(this) { keepSession(tokenResponse) }; adopt() }
+    fun adoptSession(tokenResponse: JsonObject) { synchronized(authLock) { keepSession(tokenResponse) }; adopt() }
 
     // 이 기기 기록(최근 8일)을 계정에 올리고, 계정 기록 · 설정을 받는다. 계정에 설정이 없으면 이 기기 설정을 올린다
     private fun adopt() {
