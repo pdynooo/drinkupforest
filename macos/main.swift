@@ -86,6 +86,8 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRepl
                                 "resizable": false, "width": 84, "height": 72, "minWidth": 60, "minHeight": 50]
   var hotKeys: [UInt32: String] = [:]
   var authSession: ASWebAuthenticationSession?
+  var authTurn = 0
+  var authReply: ((Any?, String?) -> Void)?
   var hotKeyRefs: [EventHotKeyRef] = []
   var checking = false, newApp: String? = nil, newAppZip: URL? = nil, toldApp: String? = nil, installing = false
 
@@ -183,7 +185,9 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRepl
 
   func userContentController(_ uc: WKUserContentController, didReceive message: WKScriptMessage,
                              replyHandler: @escaping (Any?, String?) -> Void) {
-    guard let body = message.body as? [String: Any], let name = body["name"] as? String else { replyHandler(nil, "bad message"); return }
+    // 우리 화면(dufa:// 메인 프레임)이 보낸 것만 받는다
+    guard message.frameInfo.isMainFrame, message.frameInfo.securityOrigin.protocol == SCHEME,
+          let body = message.body as? [String: Any], let name = body["name"] as? String else { replyHandler(nil, "bad message"); return }
     let args = body["args"] as? [Any] ?? []
     let o = args.first as? [String: Any] ?? [:]
     switch name {
@@ -216,18 +220,24 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRepl
   func authStart(_ o: [String: Any], _ reply: @escaping (Any?, String?) -> Void) {
     guard let s = o["url"] as? String, let url = URL(string: s), authURLAllowed(url),
           let scheme = o["scheme"] as? String, scheme == AUTH_SCHEME else { reply(nil, "허용하지 않는 로그인 주소예요"); return }
-    authSession?.cancel()
+    // 앞 창이 열려 있으면 닫고 취소로 답한다(직접 cancel 한 창은 시스템이 끝났다고 알려 주지 않는다)
+    if authSession != nil { authSession?.cancel(); endAuth(nil, "cancel") }
+    authTurn += 1; let turn = authTurn
     let session = ASWebAuthenticationSession(url: url, callbackURLScheme: scheme) { [weak self] cb, err in
       DispatchQueue.main.async {
-        self?.authSession = nil
-        if let cb = cb { reply(cb.absoluteString, nil); return }
+        guard let self = self, self.authTurn == turn else { return }   // 이미 다른 창으로 바뀌었으면 무시
+        if let cb = cb { self.endAuth(cb.absoluteString, nil); return }
         let cancelled = (err as? ASWebAuthenticationSessionError)?.code == .canceledLogin
-        reply(nil, cancelled ? "cancel" : (err?.localizedDescription ?? "로그인 실패"))
+        self.endAuth(nil, cancelled ? "cancel" : (err?.localizedDescription ?? "로그인 실패"))
       }
     }
     session.presentationContextProvider = self
-    authSession = session
-    if !session.start() { authSession = nil; reply(nil, "로그인 창을 열지 못했어요") }
+    authSession = session; authReply = reply
+    if !session.start() { endAuth(nil, "로그인 창을 열지 못했어요") }
+  }
+  // 열린 로그인 창의 답을 위젯에 한 번만 보낸다
+  func endAuth(_ value: Any?, _ error: String?) {
+    let r = authReply; authReply = nil; authSession = nil; r?(value, error)
   }
   func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor { win }
 

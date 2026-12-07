@@ -300,15 +300,27 @@ const uuid = () => {
 const isoMs = s => Date.parse(String(s).replace(/(\.\d{3})\d+/, "$1"));
 const toRow = (day, e, deleted = false) => ({ id: e.id, day, t: new Date(e.t).toISOString(), ml: e.ml, deleted });
 // 서버 줄을 로컬 기록에 합친다. 같은 id 는 서버 것으로 바꾸고 deleted 면 뺀다. 아직 안 올린 로컬 변경(pending)은 그대로 둔다
-function mergeRows(log, rows, pending = {}){
+// uid: 받은 계정. 기록에 u 로 남겨 다른 계정으로 로그인했을 때 섞이지 않게 한다
+function mergeRows(log, rows, pending = {}, uid){
   const out = {}; for (const k in log) out[k] = log[k].slice();
   for (const r of rows) {
     if (pending[r.id]) continue;
     for (const k in out) { const i = out[k].findIndex(e => e.id === r.id); if (i >= 0) out[k].splice(i, 1); }
-    if (!r.deleted && r.ml > 0) (out[r.day] ||= []).push({ id: r.id, ml: r.ml, t: isoMs(r.t) });
+    if (!r.deleted && r.ml > 0) (out[r.day] ||= []).push({ id: r.id, ml: r.ml, t: isoMs(r.t), ...(uid ? { u: uid } : {}) });
   }
   for (const k in out) out[k].sort((a, b) => a.t - b.t);
   return out;
+}
+// uid 계정으로 로그인할 때: 다른 계정 기록(u 가 다름)은 이 기기에서 빼고(그 계정 서버에 남아 있다),
+// 이 계정 것과 로그아웃 중에 마신 것(u 없음)만 올린다
+function forAccount(log, uid){
+  const out = {}, mine = [];
+  for (const k in log) {
+    out[k] = log[k].filter(e => !e.u || e.u === uid);
+    for (const e of out[k]) mine.push([k, e]);
+    if (!out[k].length) delete out[k];
+  }
+  return { log: out, mine };
 }
 // 로그인(PKCE): 코드 검증값의 SHA-256. 앱 웹뷰는 crypto.subtle 이 없을 수 있어 직접 계산한다
 function sha256(bytes){
@@ -345,7 +357,8 @@ let auth = ls.get("dufa-auth");                       // { access, refresh, exp,
 const freshSync = () => ({ pending: {}, since: null, settingsAt: null, settingsDirty: false, at: 0, err: "" });
 let sync = { ...freshSync(), ...(ls.get("dufa-sync") || {}) };
 const saveSync = () => ls.set("dufa-sync", sync);
-for (const k in S.log) for (const e of S.log[k]) e.id ||= uuid();   // 예전 기록에도 id 를 붙인다
+// 예전 기록에도 id 를 붙이고 바로 저장한다(저장 전에 꺼지면 다음 실행에 다른 id 가 붙어 서버와 겹친다)
+{ let added = 0; for (const k in S.log) for (const e of S.log[k]) if (!e.id) { e.id = uuid(); added++; } if (added) store.set(S); }
 
 async function sbToken(grant, body){
   const r = await fetch(`${SB}/auth/v1/token?grant_type=${grant}`, { method: "POST", headers: { apikey: SB_KEY, "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -354,7 +367,8 @@ async function sbToken(grant, body){
   return j;
 }
 function keepSession(j){
-  auth = { access: j.access_token, refresh: j.refresh_token, exp: Date.now() + (j.expires_in || 3600) * 1000, email: j.user?.email || auth?.email || "" };
+  auth = { access: j.access_token, refresh: j.refresh_token, exp: Date.now() + (j.expires_in || 3600) * 1000,
+           email: j.user?.email || auth?.email || "", uid: j.user?.id || auth?.uid || "" };
   ls.set("dufa-auth", auth);
 }
 async function accessToken(){
@@ -378,12 +392,16 @@ function syncSoon(ms = 1500){ clearTimeout(syncT); syncT = setTimeout(syncNow, m
 // 올리기(안 올린 기록 · 설정) → 받기(최근 8일 중 바뀐 것 · 설정). 같은 기록을 두 번 주고받아도 결과가 같다
 function syncNow(){
   if (!auth || syncing) return syncing;
+  const me = auth.uid;   // 도중에 로그아웃해도 이 차례는 시작한 계정 기준으로 끝낸다
   syncing = (async () => {
     try {
       const rows = Object.values(sync.pending);
       if (rows.length) {
         await api("drinks?on_conflict=id", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify(rows) });
         for (const r of rows) if (sync.pending[r.id] === r) delete sync.pending[r.id];
+        const sent = new Set(rows.map(r => r.id));   // 올린 기록은 이 계정 것으로 표시한다(받기 전에 로그아웃해도 섞이지 않게)
+        for (const k in S.log) for (const e of S.log[k]) if (sent.has(e.id)) e.u = me;
+        store.set(S);
       }
       if (sync.settingsDirty) {
         sync.settingsDirty = false;
@@ -396,7 +414,7 @@ function syncNow(){
       const since = sync.since ? `&updated_at=gt.${encodeURIComponent(new Date(isoMs(sync.since) - 10000).toISOString())}` : "";
       const got = await api(`drinks?select=id,day,t,ml,deleted,updated_at&day=gte.${from}${since}&order=updated_at.asc&limit=5000`);
       if (got.length) {
-        S.log = mergeRows(S.log, got, sync.pending); sync.since = got[got.length - 1].updated_at;
+        S.log = mergeRows(S.log, got, sync.pending, me); sync.since = got[got.length - 1].updated_at;
         const l = todayLog(); if (l.length) S.last = Math.max(S.last || 0, l[l.length - 1].t);
       }
       const [st] = await api("settings?select=data,work,updated_at");
@@ -430,17 +448,20 @@ async function finishSignIn(cb, verifier){
   } catch (e) { accountMsg(e.message); return; }
   // 이 기기 기록(최근 8일)을 계정에 올리고, 계정에 있는 기록 · 설정을 받는다. 계정에 설정이 없으면 이 기기 설정을 올린다
   sync = freshSync();
-  for (const k in S.log) for (const e of S.log[k]) sync.pending[e.id] = toRow(k, e);
-  saveSync(); await syncNow();
+  const own = forAccount(S.log, auth.uid);
+  S.log = own.log; store.set(S);
+  for (const [k, e] of own.mine) sync.pending[e.id] = toRow(k, e);
+  saveSync(); render(); await syncNow();
   if (auth && !sync.settingsAt) { markSettings(); }
 }
 function signedOut(msg){
   auth = null; sync = freshSync(); ls.set("dufa-auth", null); ls.set("dufa-sync", null); accountMsg(msg || "");
 }
 async function signOut(){
-  const tok = auth?.access;
+  // 이 기기 로그인만 끊는다(scope=local: 폰 · 워치는 그대로). 만료된 토큰이면 먼저 바꿔서 서버 쪽 refresh 토큰도 폐기되게 한다
+  let tok = null; try { tok = await accessToken(); } catch {}
   signedOut("로그아웃했어요. 이 기기 기록은 그대로 있어요");
-  if (tok) fetch(`${SB}/auth/v1/logout`, { method: "POST", headers: { apikey: SB_KEY, Authorization: `Bearer ${tok}` } }).catch(() => {});
+  if (tok) fetch(`${SB}/auth/v1/logout?scope=local`, { method: "POST", headers: { apikey: SB_KEY, Authorization: `Bearer ${tok}` } }).catch(() => {});
 }
 let acctMsg = "";
 function accountMsg(m){ acctMsg = m; renderAccount(); }

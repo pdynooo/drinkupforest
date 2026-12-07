@@ -8,7 +8,7 @@ import { createHash } from "node:crypto";
 const html = readFileSync(new URL("../../widget/index.html", import.meta.url), "utf8");
 const block = html.match(/\/\/ @sync-start\n([\s\S]*?)\/\/ @sync-end/)?.[1];
 assert.ok(block, "widget/index.html 에 @sync 블록이 없어요");
-const F = new Function(`${block}; return { pickSettings, applySettings, validWork, uuid, isoMs, toRow, mergeRows, sha256, b64url, parseCallback };`)();
+const F = new Function(`${block}; return { pickSettings, applySettings, validWork, uuid, isoMs, toRow, mergeRows, forAccount, sha256, b64url, parseCallback };`)();
 
 const e = (id, ml, t) => ({ id, ml, t });
 const T = Date.parse("2026-12-07T01:00:00Z");
@@ -33,6 +33,18 @@ test("같은 줄을 두 번 합쳐도 결과가 같다", () => {
 test("아직 안 올린 로컬 변경은 서버 줄로 덮지 않는다 (되돌리기 뒤 받기)", () => {
   const out = F.mergeRows({ "2026-12-07": [] }, [{ id: "a", day: "2026-12-07", t: new Date(T).toISOString(), ml: 250, deleted: false }], { a: { deleted: true } });
   assert.deepEqual(out["2026-12-07"], []);
+});
+
+test("계정을 바꿔 로그인하면 다른 계정 기록은 빼고, 이 계정 것 · 로그아웃 중 기록만 올린다", () => {
+  const got = F.mergeRows({}, [{ id: "a1", day: "2026-12-07", t: new Date(T).toISOString(), ml: 250, deleted: false }], {}, "A");
+  assert.equal(got["2026-12-07"][0].u, "A", "받은 기록에 계정을 남긴다");
+  const log = { "2026-12-07": [...got["2026-12-07"], e("off", 125, T + 1)], "2026-12-06": [{ ...e("a2", 250, T - 864e5), u: "A" }] };
+  const asB = F.forAccount(log, "B");
+  assert.deepEqual(Object.keys(asB.log), ["2026-12-07"], "A 기록만 있던 날은 비운다");
+  assert.deepEqual(asB.mine.map(([k, x]) => [k, x.id]), [["2026-12-07", "off"]]);
+  const asA = F.forAccount(log, "A");
+  assert.deepEqual(asA.mine.map(([, x]) => x.id).sort(), ["a1", "a2", "off"]);
+  assert.equal(log["2026-12-06"].length, 1, "원래 기록은 바꾸지 않는다");
 });
 
 test("설정은 범위 안 숫자만 받고, 기기별 설정(스킨 · 모드)은 맞추지 않는다", () => {

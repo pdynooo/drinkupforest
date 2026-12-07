@@ -39,6 +39,9 @@ func throwsError(_ f: () throws -> Void) -> Bool { do { try f(); return false } 
     check(!authURLAllowed(URL(string: "https://yxnkzkbujfktunlwuqca.supabase.co.evil.com/auth/v1/authorize?redirect_to=dufa-auth://x")!), "비슷한 도메인 거부")
     check(!authURLAllowed(URL(string: A.replacingOccurrences(of: "dufa-auth%3A%2F%2Fcallback", with: "https%3A%2F%2Fevil.com"))!), "다른 곳으로 돌아가는 주소 거부")
     check(!authURLAllowed(URL(string: "https://yxnkzkbujfktunlwuqca.supabase.co/rest/v1/drinks")!), "로그인 아닌 경로 거부")
+    check(!authURLAllowed(URL(string: A.replacingOccurrences(of: "provider=google", with: "provider=github"))!), "구글 아닌 로그인 거부")
+    check(!authURLAllowed(URL(string: A + "&provider=github")!), "로그인 종류를 두 번 주면 거부")
+    check(!authURLAllowed(URL(string: A + "&scopes=https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fgmail.readonly")!), "추가 권한(scopes) 요청 거부")
 
     // ad-hoc 앱은 Team ID가 없고, 검증도 통과하지 않는다
     if let p = env["AD_HOC_APP"] {
