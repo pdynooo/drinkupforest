@@ -93,6 +93,14 @@ class Repo(
     fun punchCancel() { synchronized(this) { setState(state.copy(work = null, warned = 0)); markSettings() }; localChanged() }
 
     /** 퇴근 알림을 보냈다고 표시한다. 다른 기기가 또 알리지 않게 서버에도 올린다 */
+    /** 퇴근: 지금 시각으로 남긴다. 그 뒤로 그날 퇴근 · 물 알림은 없다 */
+    fun punchOut() { synchronized(this) { val w = state.work ?: return; if (w.out != null) return; setState(state.copy(work = w.copy(out = clock()))); markSettings() }; localChanged() }
+    /** 퇴근 취소: 다시 근무 중으로. 이미 지난 퇴근 알림은 다시 보내지 않는다 */
+    fun unpunchOut() { synchronized(this) { val w = state.work ?: return; if (w.out == null) return; setState(state.copy(work = w.copy(out = null, told = true, soon = true))); markSettings() }; localChanged() }
+    /** 야근: 퇴근 알림을 1시간 미룬다 */
+    fun overtime() { synchronized(this) { val w = state.work ?: return; if (w.out != null) return; setState(state.copy(work = withOvertime(state, clock()))); markSettings() }; localChanged() }
+    /** 10분 전 알림을 보냈다고 남긴다(다른 기기가 또 알리지 않게) */
+    fun markSoon() { synchronized(this) { val w = state.work ?: return; setState(state.copy(work = w.copy(soon = true))); markSettings() }; localChanged() }
     fun markTold() { synchronized(this) { val w = state.work ?: return; setState(state.copy(work = w.copy(told = true))); markSettings() }; localChanged() }
     fun setWarned(level: Int) { synchronized(this) { setState(state.copy(warned = level)) }; changed() }
 

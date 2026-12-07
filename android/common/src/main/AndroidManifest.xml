@@ -6,6 +6,7 @@
     <application>
         <!-- 알람(퇴근 · 물)이 울리면 받는다. 다른 앱이 부르지 못하게 exported=false -->
         <receiver android:name="com.pdynooo.drinkupforest.common.AlarmReceiver" android:exported="false" />
+        <receiver android:name="com.pdynooo.drinkupforest.common.WorkActionReceiver" android:exported="false" />
         <!-- 다시 켜지거나 시간대가 바뀌면 알람을 다시 건다(시스템 방송만 받는다) -->
         <receiver android:name="com.pdynooo.drinkupforest.common.BootReceiver" android:exported="true">
             <intent-filter>
